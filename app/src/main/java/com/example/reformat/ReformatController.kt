@@ -1,15 +1,11 @@
 package com.example.reformat
 
-import com.example.agent.files.DocxCopyEditor
 import com.example.agent.files.FileKind
 import com.example.agent.files.FileSniffer
 import com.example.agent.files.ImportStatus
 import com.example.agent.files.LibraryImporter
 import com.example.agent.files.OfficeReadException
 import com.example.agent.files.OoxmlReader
-import com.example.agent.office.BlockType
-import com.example.agent.office.DocBlock
-import com.example.agent.office.DocumentRebuilder
 import com.example.agent.office.OfficeOutput
 import com.example.agent.office.blocksOf
 import com.example.agent.thesis.SourceExtractor
@@ -17,6 +13,7 @@ import com.example.core.storage.DocumentFileNames
 import com.example.data.db.SmartBubbleDatabase
 import com.example.data.model.DocumentEntity
 import com.example.data.model.TemplateEntity
+import com.example.document.model.WordDocumentModel
 import com.example.extraction.ExtractedDocument
 import com.example.extraction.PageSource
 import com.example.library.LibraryTemplateRepository
@@ -41,11 +38,13 @@ class ReformatException(val code: String) : Exception(code)
 
 /**
  * The Reformatting workspace: imports a document (Word, text or scanned PDF) or a photo, keeps
- * its content editable, and creates a NEW document (PDF or DOCX) either with the source's own
- * formatting or with a Library template's layout. The source is never written: it is read into a
- * private copy (not into the Library), checked by fingerprint before every export, and the
- * workspace (content, edits, chosen formatting) is saved after every change so it survives a
- * restart. Everything runs locally with the app's existing engines; no AI request is made.
+ * its content editable as formatted text (character and paragraph formatting, lists, headings,
+ * tables, breaks, with undo and redo), and creates a NEW document (PDF or DOCX) either with the
+ * source's own formatting or with a Library template's layout. The source is never written: it
+ * is read into a private copy (not into the Library), checked by fingerprint before every
+ * export, and the workspace (content, formatting, chosen template) is saved after every change so
+ * it survives a restart. Agent Chat's Document Reformatting shortcut and the Reformatting tab
+ * open this same workspace. Everything runs locally with the app's engines; no AI request is made.
  */
 class ReformatController(
     private val scope: CoroutineScope,
@@ -59,8 +58,9 @@ class ReformatController(
     private val extract: SourceExtractor,
     /** Localized "<name> (reformatted)". */
     private val resultLabel: (String) -> String,
-    private val io: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO
-) {
+    private val io: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+    private val clock: () -> Long = System::currentTimeMillis
+) : ReformatEditor {
     companion object {
         const val MAX_SOURCE_BYTES = 50L * 1024 * 1024
         const val MAX_PDF_PAGES = 40
@@ -70,6 +70,7 @@ class ReformatController(
     private val _state = MutableStateFlow(ReformatState())
     val state: StateFlow<ReformatState> = _state.asStateFlow()
     private var job: Job? = null
+    private val history = RichHistory()
 
     private val sourceDir get() = File(workDir, "source")
     private val previewDir get() = File(workDir, "preview")
@@ -96,7 +97,10 @@ class ReformatController(
                     if (current.source == null) { stateFile.delete(); return@runCatching }
                     workDir.mkdirs()
                     val tmp = File(workDir, "workspace.json.part")
-                    tmp.writeText(ReformatCore.encode(current))
+                    tmp.writeText(ReformatCore.encode(current.copy(preview = current.preview?.takeIf { it.savedDocumentId != null })).let { json ->
+                        // The signature of the last saved result travels with the workspace (no duplicate after a restart).
+                        lastSaved?.let { (id, sig) -> json.dropLast(1) + ",\"savedId\":\"$id\",\"savedSig\":\"$sig\"}" } ?: json
+                    })
                     if (!tmp.renameTo(stateFile)) { stateFile.delete(); tmp.renameTo(stateFile) }
                 }
             }
@@ -121,18 +125,22 @@ class ReformatController(
         }
     }
 
-    /** After a restart: the last workspace (source copy, edits, formatting) when its source copy is still there. */
+    /** The Library document saved last, with the signature of what it was made from (document, template, format). */
+    private var lastSaved: Pair<String, String>? = null
+
+    /** After a restart: the last workspace (source copy, text and formatting, template) when its source copy is still there. */
     suspend fun restore() = withContext(io) {
         val text = runCatching { stateFile.readText() }.getOrNull() ?: return@withContext
-        val (restored, saved) = ReformatCore.decode(text) ?: return@withContext
+        val (restored, _) = ReformatCore.decode(text) ?: return@withContext
         val src = restored.source
         if (src != null && !File(src.path).isFile) return@withContext
-        _state.value = restored.copy(preview = null, error = null)
-        lastSavedId = saved
+        val m = com.example.ai.providers.Json.obj(com.example.ai.providers.Json.parse(text))
+        val id = m?.get("savedId") as? String
+        val sig = m?.get("savedSig") as? String
+        lastSaved = if (id != null && sig != null) id to sig else null
+        history.clear()
+        _state.value = restored.copy(preview = null, error = null, canUndo = false, canRedo = false)
     }
-
-    /** The id of the Library document saved from the last preview (a restart never saves it twice). */
-    private var lastSavedId: String? = null
 
     fun clearError() { _state.value = _state.value.copy(error = null) }
 
@@ -153,15 +161,16 @@ class ReformatController(
                 } ?: throw ReformatException("unsupported_format")
             if (image && !kind.isImage) throw ReformatException("not_an_image")
             if (!image && kind != FileKind.DOCX && kind != FileKind.PDF) throw ReformatException("unsupported_format")
-            val (srcKind, pages, blocks, scanned) = read(staged, kind)
-            if (blocks.isEmpty() || blocks.all { it.text.isBlank() && it.rows.isEmpty() }) throw ReformatException("document_empty")
-            if (blocks.sumOf { it.text.length } > MAX_CHARS) throw ReformatException("document_too_large")
+            val r = read(staged, kind)
+            if (r.doc.plainText().isBlank()) throw ReformatException("document_empty")
+            if (r.doc.plainText().length > MAX_CHARS) throw ReformatException("document_too_large")
             val sha = withContext(io) { LibraryImporter.sha256(staged) }
             // The new source replaces the previous one (its private copy is removed).
             val previous = _state.value.source?.path
             if (previous != null && previous != staged.absolutePath) withContext(io) { File(previous).parentFile?.deleteRecursively() }
-            lastSavedId = null
-            update { ReformatState(source = WorkSource(name, srcKind, pages, scanned, sha, staged.absolutePath), blocks = blocks.map { WorkBlock(it) }, templateId = it.templateId) }
+            lastSaved = null
+            history.clear()
+            update { ReformatState(source = WorkSource(name, r.kind, r.pages, r.scanned, sha, staged.absolutePath), doc = r.doc, baseDoc = r.doc, templateId = it.templateId) }
         } catch (e: Exception) {
             withContext(NonCancellable + io) { staged.parentFile?.deleteRecursively() }
             throw e
@@ -197,12 +206,14 @@ class ReformatController(
         }
     }
 
-    private data class Read(val kind: SourceKind, val pages: Int, val blocks: List<DocBlock>, val scanned: Boolean)
+    private data class Loaded(val kind: SourceKind, val pages: Int, val doc: RichDoc, val scanned: Boolean)
 
-    private suspend fun read(file: File, kind: FileKind): Read = when (kind) {
+    private suspend fun read(file: File, kind: FileKind): Loaded = when (kind) {
         FileKind.DOCX -> withContext(io) {
-            val content = try { OoxmlReader.read(file) } catch (e: OfficeReadException) { throw ReformatException("file_damaged") } catch (e: java.util.zip.ZipException) { throw ReformatException("file_damaged") }
-            Read(SourceKind.DOCX, 1, blocksOf(content), false)
+            val read = try { RichDocx.read(file) } catch (e: OfficeReadException) { throw ReformatException("file_damaged") } catch (e: java.util.zip.ZipException) {
+                throw ReformatException("file_damaged")
+            } catch (e: org.xml.sax.SAXException) { throw ReformatException("file_damaged") }
+            Loaded(SourceKind.DOCX, 1, read.doc, false)
         }
         else -> {
             val isPdf = kind == FileKind.PDF
@@ -211,31 +222,96 @@ class ReformatController(
             }
             val pages = doc.pages.filter { it.error == null }
             if (pages.isEmpty()) throw ReformatException("document_empty")
-            Read(if (isPdf) SourceKind.PDF else SourceKind.IMAGE, pages.size, blocksOf(ExtractedDocument(pages)), pages.any { it.source != PageSource.PDF_TEXT })
+            Loaded(if (isPdf) SourceKind.PDF else SourceKind.IMAGE, pages.size, RichText.fromBlocks(blocksOf(ExtractedDocument(pages))), pages.any { it.source != PageSource.PDF_TEXT })
         }
     }
 
     // ------------------------------------------------------------------ editing
 
-    fun editText(index: Int, text: String) = update { s ->
-        s.copy(blocks = s.blocks.map { if (it.block.index == index) it.copy(text = text) else it }, preview = null)
+    /** A change of the document, recorded for undo ([typing]: consecutive keystrokes in one text item are one step). */
+    private fun change(typing: String? = null, f: (RichDoc) -> RichDoc) {
+        val s = _state.value
+        if (s.source == null || s.busy) return
+        val next = f(s.doc)
+        if (next == s.doc) return
+        history.record(s.doc, typing, clock())
+        update { it.copy(doc = next, preview = null, canUndo = history.canUndo, canRedo = history.canRedo) }
     }
 
-    /** A table cell. Word tables keep their source formatting only when unchanged: they are edited through a template. */
-    fun editCell(index: Int, row: Int, column: Int, text: String) = update { s ->
-        s.copy(blocks = s.blocks.map { w ->
-            if (w.block.index != index) w
-            else w.copy(rows = w.rows.mapIndexed { r, cells -> if (r != row) cells else cells.mapIndexed { c, v -> if (c == column) text else v } })
-        }, preview = null)
+    private fun RichDoc.withText(item: Int, f: (DocItem.Text) -> DocItem.Text): RichDoc {
+        val t = items.getOrNull(item) as? DocItem.Text ?: return this
+        return copy(items = items.toMutableList().also { it[item] = f(t) })
     }
 
-    /** Back to the imported content (every edit is dropped). */
-    fun resetEdits() = update { s -> s.copy(blocks = s.blocks.map { WorkBlock(it.block) }, preview = null) }
+    /** The editor's new text for text item [item] (typing, cut, paste); [insertion]: the format chosen for typed text. */
+    override fun editText(item: Int, text: String, insertion: CharFormat?) = change(typing = "t$item") { d ->
+        d.withText(item) { RichEditing.applyText(it, text, insertion) }
+    }
+
+    /** Replaces the text of paragraph [para] of text item [item] (its formatting kept where the text is unchanged). */
+    fun editParagraph(item: Int, para: Int, text: String) {
+        val t = _state.value.doc.items.getOrNull(item) as? DocItem.Text ?: return
+        if (para !in t.paras.indices || '\n' in text) return
+        val lines = t.paras.map { it.text }.toMutableList().also { it[para] = text }
+        change { d -> d.withText(item) { RichEditing.applyText(it, lines.joinToString("\n")) } }
+    }
+
+    override fun formatChars(item: Int, start: Int, end: Int, f: (CharFormat) -> CharFormat) = change { d ->
+        d.withText(item) { RichEditing.formatChars(it, start, end, f) }
+    }
+
+    override fun formatParas(item: Int, start: Int, end: Int, f: (ParaFormat) -> ParaFormat) = change { d ->
+        d.withText(item) { RichEditing.formatParas(it, start, end, f) }
+    }
+
+    override fun clearFormatting(item: Int, start: Int, end: Int) = change { d -> d.withText(item) { RichEditing.clearFormatting(it, start, end) } }
+
+    override fun editCell(item: Int, row: Int, column: Int, text: String) = change(typing = "c$item.$row.$column") { d ->
+        val t = d.items.getOrNull(item) as? DocItem.Table
+        if (t == null || !t.editable) d
+        else d.copy(items = d.items.toMutableList().also { list ->
+            list[item] = t.copy(rows = t.rows.mapIndexed { r, cells -> if (r != row) cells else cells.mapIndexed { c, v -> if (c == column) text else v } })
+        })
+    }
+
+    override fun insertTable(item: Int, at: Int, rows: Int, columns: Int) = change { d ->
+        val t = d.items.getOrNull(item) as? DocItem.Text ?: return@change d
+        val rtl = t.paras[RichEditing.paraAt(t, at)].rtl
+        RichEditing.insertAt(d, item, at, RichEditing.newTable(rows, columns, rtl))
+    }
+
+    override fun insertBreak(item: Int, at: Int, kind: BreakKind) = change { d ->
+        if (d.items.getOrNull(item) !is DocItem.Text) d else RichEditing.insertAt(d, item, at, DocItem.Break(kind))
+    }
+
+    /** Removes a table or a break the user inserted (the source's own tables are kept). */
+    override fun removeItem(item: Int) = change { d ->
+        val i = d.items.getOrNull(item)
+        if (i is DocItem.Break || (i is DocItem.Table && i.block == null)) RichEditing.removeItem(d, item) else d
+    }
+
+    override fun undo() {
+        val s = _state.value
+        if (s.busy) return
+        val d = history.undo(s.doc) ?: return
+        update { it.copy(doc = d, preview = null, canUndo = history.canUndo, canRedo = history.canRedo) }
+    }
+
+    override fun redo() {
+        val s = _state.value
+        if (s.busy) return
+        val d = history.redo(s.doc) ?: return
+        update { it.copy(doc = d, preview = null, canUndo = history.canUndo, canRedo = history.canRedo) }
+    }
+
+    /** Back to the imported content (every edit and formatting change is dropped; Undo brings them back). */
+    fun resetEdits() = change { _state.value.baseDoc }
 
     /** Closes the source: the private copy and the workspace are removed (the original was never changed). */
     fun removeSource() {
         val path = _state.value.source?.path
-        lastSavedId = null
+        lastSaved = null
+        history.clear()
         _state.value = ReformatState(templateId = _state.value.templateId)
         scope.launch(io) {
             persistLock.withLock {
@@ -247,7 +323,7 @@ class ReformatController(
         }
     }
 
-    /** null: Keep Source Formatting; else a Library template. Edits are kept. */
+    /** null: Keep Source Formatting; else a Library template. The text and its formatting are kept. */
     fun setFormatting(templateId: String?) = update { it.copy(templateId = templateId, preview = null) }
 
     fun closePreview() { _state.value = _state.value.copy(preview = null) }
@@ -262,89 +338,104 @@ class ReformatController(
         if (withContext(io) { LibraryImporter.sha256(file) } != src.sha) throw ReformatException("source_changed")
         val template = s.templateId?.let { id ->
             templates.resolve(id) ?: run {
-                // The template was deleted or its file is gone: back to the source's formatting.
+                // The template was deleted or its file is gone: back to the source's formatting (the text is kept).
                 update { it.copy(templateId = null) }
                 throw ReformatException("template_missing")
             }
         }
         if (template != null && !templates.usableForDocuments(template)) throw ReformatException("template_unsupported")
-        val expected = ReformatCore.current(s.blocks)
         val out = withContext(io) {
             previewDir.deleteRecursively(); previewDir.mkdirs()
             File(previewDir, "result." + format.extension)
         }
         val notes = ArrayList<String>()
-        withContext(io) { render(src, s.blocks, expected, template, format, file, out, notes) }
+        val skip = withContext(io) { render(src, s, template, format, file, out, notes) }
         val text = withContext(io) { OfficeOutput.text(out, if (format == ExportFormat.PDF) "PDF" else "DOCX") }
-        val (issues, checkNotes) = ReformatCore.check(expected, text, exact = format == ExportFormat.DOCX)
-        val structure = withContext(io) { structureIssues(out, format, src, template) }
+        val (issues, checkNotes) = ReformatCore.check(ReformatCore.expectedTexts(s.doc), text, exact = format == ExportFormat.DOCX)
+        val structure = withContext(io) { structureIssues(out, format, src, template, s.doc, skip) }
         _state.value = _state.value.copy(
             preview = ExportPreview(out.absolutePath, format, template?.name, text.take(20_000), issues + structure, notes + checkNotes)
         )
     }
 
-    private fun render(src: WorkSource, blocks: List<WorkBlock>, expected: List<DocBlock>, template: TemplateEntity?, format: ExportFormat, source: File, out: File, notes: MutableList<String>) {
-        val model = DocumentRebuilder.wordModel(expected)
-        val rtl = expected.count { it.rtl } * 2 > expected.size
+    /** A Word package made by the app's Word engine with [profile]'s page setup and styles (its body is then replaced). */
+    private fun enginePackage(profile: TemplateProfile, templateFile: File?): File {
+        val base = File(previewDir, "base.docx")
+        com.example.document.docx.DocxEngine().generateDocxDetailed(WordDocumentModel(title = ""), base, profile, templateFile)
+        return base
+    }
+
+    /** Writes [out]; returns the source paragraphs whose formatting could not be written (their text was). */
+    private fun render(src: WorkSource, s: ReformatState, template: TemplateEntity?, format: ExportFormat, source: File, out: File, notes: MutableList<String>): Set<Int> {
+        val doc = s.doc
         if (template != null) {
             // A copy of the template receives the content: its styles, page setup, headers and footers are kept.
             val profile = runCatching { TemplateProfile.fromJson(template.profileJson) }.getOrDefault(TemplateProfile.defaultProfile())
             val templateFile = File(template.originalFilePath)
             if (format == ExportFormat.DOCX) {
-                val r = com.example.document.docx.DocxEngine().generateDocxDetailed(model, out, profile, templateFile.takeIf { template.fileType.equals("DOCX", true) })
-                if (r.notes.isNotEmpty()) notes += "template_partial"
+                val base = if (template.fileType.equals("DOCX", true)) templateFile else enginePackage(profile, null)
+                RichDocx.writeIntoPackage(base, out, doc)
             } else {
-                com.example.document.pdf.PdfEngine().generatePdf(model, out, profile)
+                val pdf = RichPdf(profile, decorate = true)
+                pdf.render(doc, out)
+                if (pdf.substitutedFonts.isNotEmpty()) notes += "fonts_substituted"
             }
             notes += "template_applied"
-            return
+            return emptySet()
         }
         if (src.kind == SourceKind.DOCX && format == ExportFormat.DOCX) {
-            // Keep Source Formatting: a copy of the original package where only the edited text changes, run by run.
-            val replacements = blocks.filter { it.edited && it.block.type != BlockType.TABLE }.mapNotNull { w ->
-                val p = w.block.paragraphIndex ?: return@mapNotNull null
-                ReformatCore.minimalReplacement(p, w.block.text, w.text)
+            // Keep Source Formatting: a copy of the original package where only changed paragraphs are edited.
+            if (!s.hasEdits) { source.copyTo(out, overwrite = true); return emptySet() }
+            val base = RichDocx.read(source)
+            val r = RichDocx.writeKeepSource(source, out, base, doc)
+            if (r.formatNotApplied > 0) {
+                notes += "format_not_applied:${r.formatNotApplied}"
+                return base.complex
             }
-            if (blocks.any { it.edited && it.block.type == BlockType.TABLE }) notes += "docx_table_edits_need_template"
-            if (blocks.any { it.edited && it.block.paragraphIndex == null && it.block.type != BlockType.TABLE }) notes += "some_edits_not_mapped"
-            if (replacements.isEmpty()) source.copyTo(out, overwrite = true)
-            else {
-                val r = DocxCopyEditor.writeCopyReplacing(source, out, replacements)
-                if (r.skipped.isNotEmpty()) throw ReformatException("edit_not_applied")
-            }
-            return
+            return emptySet()
         }
-        // A PDF, a photo, or a PDF made from a Word source: rebuilt by the existing engines with the source's measured layout.
+        // A PDF, a photo, or a PDF made from a Word source: rebuilt with the source's measured layout.
         notes += "reconstructed"
-        val profile = when (src.kind) {
+        val analyzed = when (src.kind) {
             SourceKind.PDF -> if (!src.scanned) runCatching { com.example.template.pdf.PdfTemplateAnalyzer.analyze(source).toProfile("reformat", "source", source.name) }.getOrNull() else null
             SourceKind.DOCX -> runCatching { com.example.template.docx.DocxTemplateAnalyzer.analyze(source, "reformat", "source") }.getOrNull()
             SourceKind.IMAGE -> null
-        } ?: TemplateProfile.defaultProfile()
-        val layout = profile.copy(rtl = rtl)
-        if (format == ExportFormat.DOCX) com.example.document.docx.DocxEngine().generateDocxDetailed(model, out, layout)
-        else com.example.document.pdf.PdfEngine().generatePdf(model, out, layout)
+        }
+        val profile = (analyzed ?: TemplateProfile.defaultProfile().copy(headerText = "", footerText = "", showPageNumbers = false))
+            .copy(rtl = doc.paragraphs.count { it.rtl } * 2 > doc.paragraphs.size)
+        if (format == ExportFormat.DOCX) RichDocx.writeIntoPackage(enginePackage(profile, null), out, doc)
+        else {
+            val pdf = RichPdf(profile, decorate = analyzed != null)
+            pdf.render(doc, out)
+            if (pdf.substitutedFonts.isNotEmpty()) notes += "fonts_substituted"
+        }
+        return emptySet()
     }
 
     /**
      * Structure checks of the generated file: a Word file is a valid package whose untouched parts
-     * are the source's (Keep Source Formatting) or the template's (template); Arabic paragraphs
-     * carry right-to-left properties; a PDF opens and has pages.
+     * are the source's (Keep Source Formatting); read back, its paragraphs have the workspace's text
+     * AND formatting (character and paragraph properties, lists, styles), Arabic paragraphs carry
+     * right-to-left properties; a PDF opens and has pages.
      */
-    private fun structureIssues(out: File, format: ExportFormat, src: WorkSource, template: TemplateEntity?): List<String> {
+    private fun structureIssues(out: File, format: ExportFormat, src: WorkSource, template: TemplateEntity?, doc: RichDoc, skip: Set<Int>): List<String> {
         if (!out.isFile || out.length() == 0L) return listOf("output_missing")
         return if (format == ExportFormat.PDF) {
             if (runCatching { com.example.template.pdf.PdfDocumentReader.open(out).pages().isNotEmpty() }.getOrDefault(false)) emptyList() else listOf("output_unreadable")
         } else {
             val issues = ArrayList<String>()
             val parts = runCatching { java.util.zip.ZipFile(out).use { z -> z.entries().toList().map { it.name } } }.getOrNull() ?: return listOf("output_unreadable")
-            if ("word/document.xml" !in parts) issues += "output_unreadable"
-            if (template == null && src.kind == SourceKind.DOCX) {
+            if ("word/document.xml" !in parts) return listOf("output_unreadable")
+            val keepSource = template == null && src.kind == SourceKind.DOCX
+            if (keepSource) {
                 val before = java.util.zip.ZipFile(File(src.path)).use { z -> z.entries().toList().map { it.name }.toSet() }
                 if (!parts.toSet().containsAll(before)) issues += "parts_lost"
             }
+            val back = runCatching { RichDocx.read(out).doc }.getOrNull() ?: return issues + "output_unreadable"
+            val wrongFormat = RichDocx.mismatches(doc, back, skip)
+            if (wrongFormat > 0) issues += "format_mismatch:$wrongFormat"
             // Only direction problems the export introduced (a source's own paragraphs are kept as they were).
-            val baseline = if (template == null && src.kind == SourceKind.DOCX) RtlCheck.wrongParagraphs(File(src.path)) else 0
+            val baseline = if (keepSource) RtlCheck.wrongParagraphs(File(src.path)) else 0
             val wrong = RtlCheck.wrongParagraphs(out)
             if (wrong < 0) issues += "output_unreadable" else if (wrong > baseline) issues += "arabic_direction:${wrong - baseline}"
             issues
@@ -353,12 +444,25 @@ class ReformatController(
 
     // ------------------------------------------------------------------ save
 
-    /** Saves the checked result as a NEW Library document (once; a second tap or a restart does not save it twice). */
+    private fun signature(s: ReformatState, format: ExportFormat) = (RichText.encode(s.doc).hashCode() * 31 + (s.templateId ?: "").hashCode()).toString() + format.name
+
+    /**
+     * Saves the checked result as a NEW Library document, once: a second tap, or the same
+     * document created again after a restart, reuses the document already saved.
+     */
     fun saveToLibrary() = launch {
         val p = _state.value.preview ?: throw ReformatException("no_preview")
         if (!p.valid) throw ReformatException("invalid_result")
         p.savedDocumentId?.let { return@launch }
-        val src = _state.value.source ?: throw ReformatException("no_source")
+        val s = _state.value
+        val src = s.source ?: throw ReformatException("no_source")
+        val sig = signature(s, p.format)
+        lastSaved?.takeIf { it.second == sig }?.first?.let { id ->
+            if (withContext(io) { database.documentDao().getDocumentById(id) } != null) {
+                _state.value = _state.value.copy(preview = p.copy(savedDocumentId = id))
+                return@launch
+            }
+        }
         val doc = withContext(io) {
             val base = resultLabel(DocumentFileNames.stripDocumentExtension(src.name))
             val target = DocumentFileNames.createUniqueFile(libraryDir, base, p.format.extension)
@@ -378,7 +482,7 @@ class ReformatController(
                 throw e
             }
         }
-        lastSavedId = doc.id
+        lastSaved = doc.id to sig
         _state.value = _state.value.copy(preview = p.copy(savedDocumentId = doc.id))
         persist()
     }

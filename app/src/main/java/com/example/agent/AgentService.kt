@@ -82,11 +82,7 @@ data class AgentUiState(
     /** Waiting for the user to pick which file a request means. */
     val choice: FileChoice? = null,
     /** The shortcut the user started (null: a plain conversation). */
-    val workflow: AgentWorkflow? = null,
-    /** Document Reformatting: the source document (Library or a phone document, never a template). */
-    val reformatSource: LibraryRef? = null,
-    /** Document Reformatting: the source was analyzed (its fields were shown). */
-    val reformatAnalyzed: Boolean = false
+    val workflow: AgentWorkflow? = null
 )
 
 /** Result of the content step, produced by the existing orchestrator pipeline. */
@@ -266,13 +262,13 @@ class AgentService(
     fun clearSelection() = _state.update { it.copy(selected = emptyList()) }
     fun askChoice(choice: FileChoice?) = _state.update { it.copy(choice = choice) }
 
-    /** Starts (or ends, with null) a shortcut's context; a new workflow forgets the previous source. */
+    /**
+     * Starts (or ends, with null) a shortcut's context in the chat. Document Reformatting has no
+     * chat context: its shortcut opens the Reformatting workspace instead.
+     */
     fun setWorkflow(workflow: AgentWorkflow?) = _state.update {
-        if (it.workflow == workflow) it else it.copy(workflow = workflow, reformatSource = null, reformatAnalyzed = false)
+        if (workflow == AgentWorkflow.REFORMAT || it.workflow == workflow) it else it.copy(workflow = workflow)
     }
-
-    fun setReformatSource(ref: LibraryRef?, analyzed: Boolean = false) =
-        _state.update { it.copy(workflow = AgentWorkflow.REFORMAT, reformatSource = ref, reformatAnalyzed = analyzed && ref != null) }
 
     /** Revokes task [taskId]'s access to [fileId]: every later tool run of the task refuses the file. */
     suspend fun revoke(taskId: String, fileId: String) {
