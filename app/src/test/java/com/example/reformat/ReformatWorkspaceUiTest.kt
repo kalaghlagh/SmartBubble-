@@ -52,6 +52,7 @@ import org.robolectric.annotation.GraphicsMode
  * and Arabic, at 320dp, in landscape and at font scale 2. The editor is a stand-in that applies
  * the workspace's own editing operations (the controller's are tested with real files).
  */
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class) // performTextInputSelection
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ReformatWorkspaceUiTest {

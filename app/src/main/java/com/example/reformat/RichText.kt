@@ -159,7 +159,7 @@ object RichColors {
 }
 
 object RichText {
-    private fun isRtlLetter(c: Char) = c in '֐'..'ࣿ' || c in 'יִ'..'﷿' || c in 'ﹰ'..'﻿'
+    private fun isRtlLetter(c: Char) = c in '\u0590'..'\u08FF' || c in '\uFB1D'..'\uFDFF' || c in '\uFE70'..'\uFEFF'
 
     /** More right-to-left letters than other letters. */
     fun mostlyRtl(text: String): Boolean {
