@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -26,7 +27,6 @@ import com.example.agent.core.FileSource
 import com.example.agent.core.LibraryRef
 import com.example.ui.screens.AgentWelcome
 import com.example.ui.screens.AgentWorkflowBar
-import com.example.ui.screens.SourceDocumentPicker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -113,26 +113,23 @@ class AgentShortcutsTest {
 
     @Test
     @Config(qualifiers = "ar-w320dp-h640dp")
-    fun workflowBar_rtl_font2_chooseSourceAndClose() {
+    fun workflowBar_rtl_font2_chooseTemplateAndClose() {
         host(rtl = true, fontScale = 2f) {
-            AgentWorkflowBar(AgentWorkflow.REFORMAT, LibraryRef("d", "طلب ترخيص.pdf", "PDF"), onChooseSource = { calls += "source" }, onChooseTemplate = { calls += "template" }, onClose = { calls += "close" })
+            AgentWorkflowBar(AgentWorkflow.TEMPLATE, onChooseTemplate = { calls += "template" }, onClose = { calls += "close" })
         }
-        inside("agent_workflow_choose_source")
-        compose.onNodeWithTag("agent_workflow_source").assertIsDisplayed()
-        compose.onNodeWithTag("agent_workflow_choose_source").performClick()
+        inside("agent_workflow_choose_template")
+        compose.onNodeWithTag("agent_workflow_choose_template").performClick()
         inside("agent_workflow_close")
         compose.onNodeWithTag("agent_workflow_close").performClick()
-        assertEquals(listOf("source", "close"), calls)
+        assertEquals(listOf("template", "close"), calls)
     }
 
+    /** Document Reformatting has no chat bar: the workspace replaces the old chat workflow (its source picker is gone). */
     @Test
     @Config(qualifiers = "en-w360dp-h740dp")
-    fun sourcePicker_phoneOrLibrary_neverTemplates() {
-        val lib = listOf(LibraryRef("1", "Demande.pdf", "PDF", FileSource.LIBRARY), LibraryRef("2", "Lettre.docx", "DOCX", FileSource.LIBRARY))
-        host { SourceDocumentPicker(lib, onFromDevice = { calls += "device" }, onPick = { calls += "pick:${it.id}" }, onDismiss = { calls += "dismiss" }) }
-        compose.onNodeWithTag("source_from_device").assertIsDisplayed().performClick()
-        compose.onNodeWithTag("source_library_2").assertIsDisplayed().performClick()
-        compose.onNodeWithTag("source_picker_cancel").performClick()
-        assertEquals(listOf("device", "pick:2", "dismiss"), calls)
+    fun workflowBar_reformat_hasNoSourcePicker() {
+        host { AgentWorkflowBar(AgentWorkflow.REFORMAT, onChooseTemplate = { calls += "template" }, onClose = { calls += "close" }) }
+        assertTrue(compose.onAllNodesWithTag("agent_workflow_choose_source").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithTag("agent_workflow_choose_template").fetchSemanticsNodes().isEmpty())
     }
 }

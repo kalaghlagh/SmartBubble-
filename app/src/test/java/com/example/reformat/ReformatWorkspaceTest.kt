@@ -5,7 +5,6 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.agent.OfficeFilesTest
 import com.example.agent.files.OoxmlReader
-import com.example.agent.office.BlockType
 import com.example.agent.thesis.SourceExtractor
 import com.example.data.db.SmartBubbleDatabase
 import com.example.data.model.DocumentEntity
@@ -138,7 +137,23 @@ class ReformatWorkspaceTest {
 
     private fun ReformatController.importBytes(name: String, bytes: ByteArray) { importFile(name) { bytes.inputStream() }; awaitIdle() }
 
-    private fun blockWith(c: ReformatController, text: String) = c.state.value.blocks.first { it.block.text.contains(text) }.block
+    /** A paragraph of the workspace document: its text item, its index in the item, the paragraph. */
+    private data class At(val item: Int, val index: Int, val para: RichPara) {
+        val text: String get() = para.text
+        val origin: Int get() = para.origin!!
+    }
+
+    private fun paraWith(c: ReformatController, text: String): At {
+        c.state.value.doc.items.forEachIndexed { i, it ->
+            (it as? DocItem.Text)?.paras?.forEachIndexed { k, p -> if (p.text.contains(text)) return At(i, k, p) }
+        }
+        throw AssertionError("no paragraph with $text")
+    }
+
+    private fun ReformatController.setText(at: At, text: String) = editParagraph(at.item, at.index, text)
+
+    /** Offset of the paragraph's first character in its text item. */
+    private fun ReformatController.startOf(at: At): Int = RichEditing.starts(state.value.doc.items[at.item] as DocItem.Text)[at.index]
 
     // ------------------------------------------------------------------ DOCX, Keep Source Formatting
 
@@ -150,10 +165,10 @@ class ReformatWorkspaceTest {
         val s = c.state.value
         assertNull(s.error)
         assertEquals(SourceKind.DOCX, s.source!!.kind)
-        assertTrue(s.blocks.any { it.block.type == BlockType.TABLE })
+        assertTrue(s.doc.tables.isNotEmpty())
         // The change spans the plain run and the bold run.
-        val fr = blockWith(c, "rapport est")
-        c.editText(fr.index, "Le document est approuvé par la direction.")
+        val fr = paraWith(c, "rapport est")
+        c.setText(fr, "Le document est approuvé par la direction.")
         assertTrue(c.state.value.hasEdits)
         c.create(ExportFormat.DOCX); c.awaitIdle()
         val p = c.state.value.preview!!
@@ -170,7 +185,7 @@ class ReformatWorkspaceTest {
         assertEquals(pb.size, pa.size)
         val changed = pb.indices.filter { pb[it] != pa[it] }
         assertEquals(1, changed.size)
-        assertEquals("Le document est approuvé par la direction.", OoxmlReader.read(out).paragraphs.toMap().getValue(fr.paragraphIndex!!))
+        assertEquals("Le document est approuvé par la direction.", OoxmlReader.read(out).paragraphs.toMap().getValue(fr.origin))
         // Page setup (landscape, margins) and the header reference are the source's.
         val xml = String(after.getValue("word/document.xml"))
         assertTrue(xml.contains("w:orient=\"landscape\"") && xml.contains("rId9"))
@@ -182,18 +197,18 @@ class ReformatWorkspaceTest {
     fun arabic_mixedLatinDateEdit_exactUnicode_directionKept_andLatinParagraphTurnedArabicBecomesRtl() {
         val c = controller()
         c.importBytes("طلب.docx", goldenDocx())
-        val ar = blockWith(c, "طلب ترخيص")
-        c.editText(ar.index, ar.text.replace("15/10/2026", "20/10/2026"))
-        val en = blockWith(c, "annual budget")
-        c.editText(en.index, "تمت المصادقة على الميزانية السنوية.")
+        val ar = paraWith(c, "طلب ترخيص")
+        c.setText(ar, ar.text.replace("15/10/2026", "20/10/2026"))
+        val en = paraWith(c, "annual budget")
+        c.setText(en, "تمت المصادقة على الميزانية السنوية.")
         c.create(ExportFormat.DOCX); c.awaitIdle()
         val p = c.state.value.preview!!
         assertTrue("${p.issues} ${p.notes}", p.valid)
         val out = File(p.path)
         val paragraphs = OoxmlReader.read(out).paragraphs.toMap()
         // Exact code points, never reversed or reordered.
-        assertEquals("طلب ترخيص رقم REF-2026-015 بتاريخ 20/10/2026", paragraphs.getValue(ar.paragraphIndex!!))
-        assertEquals("تمت المصادقة على الميزانية السنوية.", paragraphs.getValue(en.paragraphIndex!!))
+        assertEquals("طلب ترخيص رقم REF-2026-015 بتاريخ 20/10/2026", paragraphs.getValue(ar.origin))
+        assertEquals("تمت المصادقة على الميزانية السنوية.", paragraphs.getValue(en.origin))
         assertFalse(p.text.any { ReformatCore.isPresentationForm(it) })
         val xml = paragraphsXml(entries(out).getValue("word/document.xml"))
         val enXml = xml.first { it.contains("الميزانية") }
@@ -208,11 +223,11 @@ class ReformatWorkspaceTest {
     fun docxTables_readOnlyWithSource_resetDropsEdits_andSaveToLibraryOnce() = runBlocking {
         val c = controller()
         c.importBytes("Rapport.docx", goldenDocx())
-        val en = blockWith(c, "annual budget")
-        c.editText(en.index, "The annual budget was approved in June.")
+        val en = paraWith(c, "annual budget")
+        c.setText(en, "The annual budget was approved in June.")
         c.resetEdits()
         assertFalse(c.state.value.hasEdits)
-        c.editText(en.index, "The annual budget was approved in June.")
+        c.setText(en, "The annual budget was approved in June.")
         c.create(ExportFormat.DOCX); c.awaitIdle()
         assertTrue(c.state.value.preview!!.valid)
         c.saveToLibrary(); c.awaitIdle()
@@ -292,8 +307,8 @@ class ReformatWorkspaceTest {
         c.importBytes("report.pdf", pdf.build())
         assertNull(c.state.value.error)
         assertEquals(SourceKind.PDF, c.state.value.source!!.kind)
-        val b = blockWith(c, "12/05/2026")
-        c.editText(b.index, b.text.replace("12/05/2026", "20/05/2026"))
+        val b = paraWith(c, "12/05/2026")
+        c.setText(b, b.text.replace("12/05/2026", "20/05/2026"))
         c.create(ExportFormat.DOCX); c.awaitIdle()
         val p = c.state.value.preview!!
         assertTrue("${p.issues} ${p.notes}", p.valid)
@@ -318,8 +333,9 @@ class ReformatWorkspaceTest {
         assertNull(c.state.value.error)
         assertEquals(SourceKind.IMAGE, c.state.value.source!!.kind)
         assertEquals(1, c.state.value.uncertainBlocks)
-        val d = blockWith(c, "3O/10")
-        c.editText(d.index, "Date : 30/10/2026")
+        val d = paraWith(c, "3O/10")
+        c.setText(d, "Date : 30/10/2026")
+        assertEquals(0, c.state.value.uncertainBlocks)
         c.create(ExportFormat.DOCX); c.awaitIdle()
         val p = c.state.value.preview!!
         assertTrue("${p.issues} ${p.notes}", p.valid)
@@ -365,15 +381,26 @@ class ReformatWorkspaceTest {
     fun restart_restoresSourceEditsAndFormatting() = runBlocking {
         val c = controller()
         c.importBytes("Rapport.docx", goldenDocx())
-        val en = blockWith(c, "annual budget")
-        c.editText(en.index, "Edited after import.")
+        val en = paraWith(c, "annual budget")
+        c.setText(en, "Edited after import.")
+        // Formatting is part of the workspace: it survives the restart too.
+        val at = c.startOf(en)
+        c.formatChars(en.item, at, at + "Edited".length) { it.copy(bold = true, color = 0xC00000) }
+        c.formatParas(en.item, at, at) { it.copy(style = ParaStyle.HEADING2) }
         c.setFormatting("tpl-x")
-        withTimeout(10_000) { while (!File(workDir, "workspace.json").readTextOrEmpty().contains("Edited after import.") || !File(workDir, "workspace.json").readTextOrEmpty().contains("tpl-x")) delay(10) }
+        val expected = c.state.value.doc
+        withTimeout(10_000) {
+            while (File(workDir, "workspace.json").readTextOrEmpty().let { j -> !j.contains("Edited after import.") || !j.contains("tpl-x") || !j.contains("HEADING2") }) delay(10)
+        }
         val again = controller()
         again.restore()
         val s = again.state.value
         assertNotNull(s.source)
-        assertEquals("Edited after import.", s.blocks.first { it.block.index == en.index }.text)
+        assertEquals(expected, s.doc)
+        assertTrue(s.hasEdits)
+        val restored = paraWith(again, "Edited after import.").para
+        assertEquals(ParaStyle.HEADING2, restored.fmt.style)
+        assertEquals(CharFormat(bold = true, color = 0xC00000), restored.runs.first().fmt)
         assertEquals("tpl-x", s.templateId)
         // Removing the source clears the workspace and its private copy.
         again.removeSource()
@@ -412,5 +439,183 @@ class ReformatWorkspaceTest {
         assertNull(repo.resolve("doc-1"))
         db.templateDao().getTemplateById("tpl-3")?.let { db.templateDao().deleteTemplate(it) }
         assertNull(repo.resolve("tpl-3"))
+    }
+
+    // ------------------------------------------------------------------ rich text formatting survives export
+
+    private val rich = CharFormat(bold = true, italic = true, underline = true, strike = true, font = "Times New Roman", sizePt = 14f, color = 0x0070C0, highlight = 0xFFFF00)
+
+    /** Formats a word, a paragraph, adds a numbered list continued on a new line; returns the paragraphs touched. */
+    private fun formatGolden(c: ReformatController): Triple<At, At, At> {
+        val fr = paraWith(c, "rapport est")
+        val frStart = c.startOf(fr)
+        c.formatChars(fr.item, frStart + 3, frStart + 10, { rich }) // "rapport"
+        val sig = paraWith(c, "Signature")
+        val sigStart = c.startOf(sig)
+        c.formatParas(sig.item, sigStart, sigStart) { it.copy(style = ParaStyle.HEADING2, lineSpacing = 1.5f, beforePt = 12, afterPt = 6, align = ParaAlign.END) }
+        val en = paraWith(c, "annual budget")
+        val enStart = c.startOf(en)
+        c.formatParas(en.item, enStart, enStart) { it.copy(list = ListKind.NUMBER, align = ParaAlign.JUSTIFY) }
+        // Enter at the end of the paragraph and a second item typed (it continues the list).
+        val item = c.state.value.doc.items[en.item] as DocItem.Text
+        val text = RichEditing.text(item)
+        val end = enStart + en.text.length
+        c.editText(en.item, text.substring(0, end) + "\nSecond point." + text.substring(end), null)
+        return Triple(fr, sig, en)
+    }
+
+    @Test
+    fun keepSource_richFormatting_writtenAsWordProperties_untouchedParagraphsIdentical() {
+        val bytes = goldenDocx()
+        val c = controller()
+        c.importBytes("Rapport.docx", bytes)
+        formatGolden(c)
+        c.create(ExportFormat.DOCX); c.awaitIdle()
+        val p = c.state.value.preview!!
+        // Valid means read back paragraph by paragraph: same text AND same formatting as the workspace.
+        assertTrue("${p.issues} ${p.notes}", p.valid)
+        val out = File(p.path)
+        val back = RichDocx.read(out).doc
+        val frBack = back.paragraphs.first { it.text.contains("rapport est") }
+        assertEquals(rich, frBack.runs.first { it.text == "rapport" }.fmt)
+        assertEquals(CharFormat(), frBack.runs.first().fmt) // "Le " stays plain
+        val sigBack = back.paragraphs.first { it.text == "Signature" }
+        assertEquals(ParaStyle.HEADING2, sigBack.fmt.style)
+        assertEquals(1.5f, sigBack.fmt.lineSpacing)
+        assertEquals(12, sigBack.fmt.beforePt); assertEquals(6, sigBack.fmt.afterPt)
+        assertEquals(ParaAlign.END, sigBack.fmt.align)
+        val list = back.paragraphs.filter { it.fmt.list == ListKind.NUMBER }.map { it.text }
+        assertEquals(listOf("The annual budget was approved.", "Second point."), list)
+        val e = entries(out)
+        val xml = String(e.getValue("word/document.xml"))
+        assertTrue(xml.contains("w:numPr"))
+        assertTrue(String(e.getValue("word/numbering.xml")).contains("decimal"))
+        assertTrue(String(e.getValue("[Content_Types].xml")).contains("numbering+xml"))
+        assertTrue(String(e.getValue("word/_rels/document.xml.rels")).contains("numbering.xml"))
+        // Heading 2 was not in the file: Word's built-in style was added (not bigger text only).
+        assertTrue(String(e.getValue("word/styles.xml")).contains("heading 2"))
+        val frXml = paragraphsXml(e.getValue("word/document.xml")).first { it.contains("rapport") }
+        listOf("<w:b/>", "<w:i/>", "<w:u w:val=\"single\"/>", "<w:strike/>", "w:ascii=\"Times New Roman\"", "<w:sz w:val=\"28\"/>", "<w:color w:val=\"0070C0\"/>", "<w:highlight w:val=\"yellow\"/>")
+            .forEach { assertTrue("$it in $frXml", frXml.contains(it)) }
+        // Untouched: the header, footer, image, and the paragraphs the user did not change.
+        val before = entries(File(c.state.value.source!!.path))
+        for (name in listOf("word/header1.xml", "word/footer1.xml", "word/media/logo.png")) assertArrayEquals(name, before.getValue(name), e.getValue(name))
+        val pb = paragraphsXml(before.getValue("word/document.xml"))
+        val pa = paragraphsXml(e.getValue("word/document.xml"))
+        for (keep in listOf("Rapport annuel", "REF-2026-015", "Région", "120")) assertTrue(keep, pb.first { it.contains(keep) } in pa)
+        assertEquals(0, RtlCheck.wrongParagraphs(out))
+    }
+
+    @Test
+    fun libraryTemplate_richFormatting_keptInTheTemplateCopy() = runBlocking {
+        val tf = templateDocx()
+        db.templateDao().insertTemplate(TemplateEntity("tpl-r", "Report", "DOCX", tf.path, TemplateProfile.defaultProfile().toJson()))
+        val c = controller()
+        c.importBytes("Rapport.docx", goldenDocx())
+        formatGolden(c)
+        val formatted = c.state.value.doc
+        c.setFormatting("tpl-r")
+        // Choosing a template keeps the text and its formatting.
+        assertEquals(formatted, c.state.value.doc)
+        c.create(ExportFormat.DOCX); c.awaitIdle()
+        val p = c.state.value.preview!!
+        assertTrue("${p.issues} ${p.notes}", p.valid)
+        val back = RichDocx.read(File(p.path)).doc
+        assertEquals(rich, back.paragraphs.first { it.text.contains("rapport est") }.runs.first { it.text == "rapport" }.fmt)
+        assertEquals(ParaStyle.HEADING1, back.paragraphs.first { it.text == "Rapport annuel" }.fmt.style)
+        assertEquals(ParaStyle.HEADING2, back.paragraphs.first { it.text == "Signature" }.fmt.style)
+        // The template's own Heading 1 style is used (found by name), Heading 2 is added.
+        val xml = String(entries(File(p.path)).getValue("word/document.xml"))
+        assertTrue(xml.contains("w:pStyle w:val=\"Heading1\"") && xml.contains("w:left=\"1134\""))
+        assertEquals(0, RtlCheck.wrongParagraphs(File(p.path)))
+    }
+
+    @Test
+    fun mixedArabicFrenchEnglish_directionsTablesAndBreaks_fromAPhoto() {
+        ocrPages = listOf(ExtractedPage(0, PageSource.IMAGE_OCR, listOf(
+            ExtractedBlock.Paragraph("طلب منحة دراسية رقم 2026/45 بتاريخ 03/11/2026", true),
+            ExtractedBlock.Paragraph("Objet : demande de bourse – voir l’annexe A", false),
+            ExtractedBlock.Paragraph("للتواصل: contact@univ.example", true),
+            ExtractedBlock.Paragraph("Signed by the dean.", false)
+        ), confidence = 0.9f))
+        val c = controller()
+        c.importImage("scan.png") { ByteArray(64).also { b -> byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A).copyInto(b) }.inputStream() }
+        c.awaitIdle()
+        assertNull(c.state.value.error)
+        val ar = paraWith(c, "طلب منحة")
+        assertTrue(ar.para.rtl)
+        assertFalse(paraWith(c, "Objet").para.rtl)
+        // Arabic selection made bold; the French paragraph centered; the mixed Arabic/email paragraph forced left to right.
+        val arStart = c.startOf(ar)
+        c.formatChars(ar.item, arStart, arStart + 3) { it.copy(bold = true) }
+        val fr = paraWith(c, "Objet")
+        c.formatParas(fr.item, c.startOf(fr), c.startOf(fr)) { it.copy(align = ParaAlign.CENTER) }
+        val mixed = paraWith(c, "contact@")
+        c.formatParas(mixed.item, c.startOf(mixed), c.startOf(mixed)) { it.copy(dir = ParaDir.LTR) }
+        // A table after the Arabic paragraph, its cells in Arabic and Latin, and a page break before the signature.
+        val afterAr = c.startOf(paraWith(c, "طلب منحة")) + ar.text.length
+        c.insertTable(ar.item, afterAr, 2, 2)
+        val tableIndex = c.state.value.doc.items.indexOfFirst { it is DocItem.Table }
+        c.editCell(tableIndex, 0, 0, "الاسم"); c.editCell(tableIndex, 0, 1, "Nom")
+        c.editCell(tableIndex, 1, 0, "سارة"); c.editCell(tableIndex, 1, 1, "Sarah")
+        val sig = paraWith(c, "Signed by")
+        c.insertBreak(sig.item, c.startOf(sig), BreakKind.PAGE)
+        c.create(ExportFormat.DOCX); c.awaitIdle()
+        val p = c.state.value.preview!!
+        assertTrue("${p.issues} ${p.notes}", p.valid)
+        val out = File(p.path)
+        val back = RichDocx.read(out).doc
+        assertEquals("طلب منحة دراسية رقم 2026/45 بتاريخ 03/11/2026", back.paragraphs.first { it.text.startsWith("طلب") }.text)
+        assertTrue(back.paragraphs.first { it.text.startsWith("طلب") }.runs.first().fmt.bold)
+        assertEquals(ParaDir.LTR, back.paragraphs.first { it.text.contains("contact@") }.fmt.dir)
+        assertEquals(listOf(listOf("الاسم", "Nom"), listOf("سارة", "Sarah")), back.tables.single().rows)
+        val xml = String(entries(out).getValue("word/document.xml"))
+        assertTrue(xml.contains("w:bidiVisual"))       // an Arabic table reads from the right
+        assertTrue(xml.contains("w:type=\"page\""))    // the page break
+        assertTrue(xml.contains("<w:bidi w:val=\"0\"/>")) // the mixed paragraph kept left to right on purpose
+        assertFalse(p.text.any { ReformatCore.isPresentationForm(it) })
+        assertEquals(0, RtlCheck.wrongParagraphs(out))
+    }
+
+    @Test
+    fun undoRedo_formatting_typingMerged_unsavedStateFollows() {
+        val c = controller()
+        c.importBytes("Rapport.docx", goldenDocx())
+        assertFalse(c.state.value.canUndo)
+        val en = paraWith(c, "annual budget")
+        val at = c.startOf(en)
+        c.formatChars(en.item, at, at + 3) { it.copy(bold = true) }
+        assertTrue(c.state.value.hasEdits && c.state.value.canUndo)
+        val text = RichEditing.text(c.state.value.doc.items[en.item] as DocItem.Text)
+        // Three keystrokes: one undo step.
+        c.editText(en.item, text + "a", null); c.editText(en.item, text + "ab", null); c.editText(en.item, text + "abc", null)
+        c.undo()
+        assertEquals(text, RichEditing.text(c.state.value.doc.items[en.item] as DocItem.Text))
+        assertTrue(paraWith(c, "annual budget").para.runs.first().fmt.bold)
+        c.undo()
+        assertFalse(paraWith(c, "annual budget").para.runs.first().fmt.bold)
+        assertFalse(c.state.value.hasEdits)
+        c.redo()
+        assertTrue(paraWith(c, "annual budget").para.runs.first().fmt.bold)
+        assertTrue(c.state.value.canRedo)
+        // Reset is undoable too.
+        c.resetEdits()
+        assertFalse(c.state.value.hasEdits)
+        c.undo()
+        assertTrue(c.state.value.hasEdits)
+    }
+
+    @Test
+    fun pdfExport_withFormatting_opensWithPages() {
+        val c = controller()
+        c.importBytes("Rapport.docx", goldenDocx())
+        formatGolden(c)
+        c.create(ExportFormat.PDF); c.awaitIdle()
+        val p = c.state.value.preview
+        if (p == null || p.issues.contains("output_unreadable") || p.issues.contains("output_missing")) {
+            Assume.assumeTrue("PDF drawing is not available in this test runtime (${c.state.value.error})", false)
+        }
+        assertTrue("${p!!.issues} ${p.notes}", p.valid)
+        assertTrue(PdfDocumentReader.open(File(p.path)).pages().isNotEmpty())
     }
 }

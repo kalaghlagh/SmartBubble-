@@ -819,21 +819,7 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
                     // Files the user attached are used for this request only (and granted to its task only).
                     val selected = agent.state.value.selected
                     agent.clearSelection()
-                    // Document Reformatting: the message says what to change in the analyzed source.
                     val agentState = agent.state.value
-                    if (agentState.workflow == com.example.agent.AgentWorkflow.REFORMAT) {
-                        val source = agentState.reformatSource
-                        if (source == null) {
-                            insertAgentQuestion(sessionId, str(R.string.agent_reformat_pick_first))
-                            return@launchChatOperation
-                        }
-                        val task = com.example.agent.office.OfficeTaskPlanner.change(
-                            com.example.agent.AgentService.newId(), sessionId, text, source, appLanguage.value,
-                            System.currentTimeMillis(), com.example.agent.AgentService::newId
-                        )
-                        runAgentTask(task, history, listener, fromVoice)
-                        return@launchChatOperation
-                    }
                     // Create Content from Template: the content is written with the chosen template (the existing pipeline).
                     if (agentState.workflow == com.example.agent.AgentWorkflow.TEMPLATE && _selectedTemplateForChat.value == null) {
                         insertAgentQuestion(sessionId, str(R.string.agent_template_pick_first))
@@ -1154,12 +1140,18 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
 
     /** A shortcut card: sets the conversation's context and says what comes next (the chat stays free text). */
     fun startAgentShortcut(workflow: com.example.agent.AgentWorkflow) {
+        // Document Reformatting opens the Reformatting workspace (the same one as the bottom bar's
+        // Reformatting tab): nothing is extracted into the conversation and no task is started.
+        if (workflow == com.example.agent.AgentWorkflow.REFORMAT) {
+            openReformatWorkspace()
+            return
+        }
         agent.setWorkflow(workflow)
         val sessionId = _currentSessionId.value
         launchSafely("startAgentShortcut") {
             ensureConversation(sessionId)
             val text = when (workflow) {
-                com.example.agent.AgentWorkflow.REFORMAT -> str(R.string.agent_reformat_intro)
+                com.example.agent.AgentWorkflow.REFORMAT -> return@launchSafely
                 com.example.agent.AgentWorkflow.TEMPLATE -> str(R.string.agent_template_intro)
                 com.example.agent.AgentWorkflow.THESIS -> {
                     val active = agent.thesisAccess.activeThesisId()
@@ -1181,47 +1173,8 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    /** Document Reformatting: a source picked from the phone (read into a private copy; never added to the Library or My Templates). */
-    fun pickReformatSourceFromDevice(uri: Uri) {
-        val sessionId = _currentSessionId.value
-        launchSafely("pickReformatSourceFromDevice") {
-            val name = withContext(Dispatchers.IO) { displayNameOf(uri) }
-            val ref = try {
-                agent.files.stageDeviceSource(name) { context.contentResolver.openInputStream(uri) }
-            } catch (e: com.example.agent.core.ToolException) {
-                ensureConversation(sessionId)
-                insertAgentQuestion(sessionId, officeFailureText(e.code) ?: str(R.string.agent_failed, e.code))
-                return@launchSafely
-            }
-            analyzeReformatSource(ref)
-        }
-    }
-
-    /** Document Reformatting: a source from the Library (only read). */
-    fun pickReformatSourceFromLibrary(ref: com.example.agent.core.LibraryRef) = analyzeReformatSource(ref)
-
-    private fun analyzeReformatSource(ref: com.example.agent.core.LibraryRef) {
-        // The previous phone copy is no longer needed.
-        agent.state.value.reformatSource?.takeIf { it.source == com.example.agent.core.FileSource.DEVICE && it.fileId != ref.fileId }
-            ?.let { old -> viewModelScope.launch { agent.files.discardDeviceSource(old.id) } }
-        agent.setReformatSource(ref)
-        val sessionId = _currentSessionId.value
-        val started = launchChatOperation(sessionId) { listener ->
-            ensureConversation(sessionId)
-            database.chatDao().insertMessage(
-                ChatMessageEntity(id = UUID.randomUUID().toString(), sessionId = sessionId, isUser = true, content = str(R.string.agent_reformat_source_message, ref.title))
-            )
-            val task = com.example.agent.office.OfficeTaskPlanner.analyze(
-                com.example.agent.AgentService.newId(), sessionId, ref.title, ref, appLanguage.value, System.currentTimeMillis(), com.example.agent.AgentService::newId
-            )
-            runAgentTask(task, buildContextHistory(sessionId), listener, fromVoice = false)
-        }
-        if (!started) _snackBarMessage.value = str(R.string.agent_busy)
-    }
-
-    /** Library documents that can be reformatted (PDF, Word, images): never My Templates. */
-    suspend fun reformatLibrarySources(): List<com.example.agent.core.LibraryRef> =
-        agent.files.listAccessibleFiles().filter { it.source == com.example.agent.core.FileSource.LIBRARY && it.fileType.uppercase() in setOf("PDF", "DOCX", "PNG", "JPG", "JPEG", "WEBP") }
+    /** The Reformatting workspace (bottom bar tab); its content is kept as it is. */
+    fun openReformatWorkspace() = setNavTab(AppNavTab.REFORMAT)
 
     /** Result of a Document Reformatting task, stored once in the conversation. */
     private suspend fun publishOfficeResult(task: com.example.agent.core.AgentTask, fromVoice: Boolean) {
@@ -1247,7 +1200,6 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
                     val protected = out["protected"].orEmpty()
                     append("\n\n").append(if (protected.isNotEmpty()) str(R.string.agent_reformat_protected) else str(R.string.agent_reformat_ask_changes))
                 }
-                agent.state.value.reformatSource?.let { agent.setReformatSource(it, analyzed = true) }
                 insertAgentNote(task, id, text, null)
             }
             verify?.status == done -> {

@@ -137,14 +137,6 @@ fun ChatScreen(
 
     // Agent files: phone files are imported into the Library and attached to the next request.
     var showAgentFiles by remember { mutableStateOf(false) }
-    // Document Reformatting: the source document picker (phone or Library; templates have their own picker).
-    var showSourcePicker by remember { mutableStateOf(false) }
-    val sourceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            showSourcePicker = false
-            viewModel.pickReformatSourceFromDevice(uri)
-        }
-    }
     val importResults by viewModel.importResults.collectAsState()
     val agentPhoneLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         viewModel.importFilesToLibrary(uris, forAgent = true)
@@ -482,12 +474,9 @@ fun ChatScreen(
                 if (messages.isEmpty() && !generatingHere) {
                     item(key = "agent_welcome") {
                         AgentWelcome(onShortcut = { w ->
+                            // Document Reformatting opens the Reformatting workspace (see startAgentShortcut).
                             viewModel.startAgentShortcut(w)
-                            when (w) {
-                                com.example.agent.AgentWorkflow.REFORMAT -> showSourcePicker = true
-                                com.example.agent.AgentWorkflow.TEMPLATE -> showTemplatePicker = true
-                                com.example.agent.AgentWorkflow.THESIS -> Unit
-                            }
+                            if (w == com.example.agent.AgentWorkflow.TEMPLATE) showTemplatePicker = true
                         })
                     }
                 }
@@ -556,8 +545,7 @@ fun ChatScreen(
             // The shortcut in use (compact, above the Agent panel and the message box).
             agentState.workflow?.let { w ->
                 AgentWorkflowBar(
-                    workflow = w, source = agentState.reformatSource,
-                    onChooseSource = { showSourcePicker = true },
+                    workflow = w,
                     onChooseTemplate = { showTemplatePicker = true },
                     onClose = viewModel::endAgentWorkflow
                 )
@@ -817,18 +805,6 @@ fun ChatScreen(
         )
     }
     importResults?.let { ImportResultsDialog(it, onDismiss = viewModel::dismissImportResults) }
-    if (showSourcePicker) {
-        val sources by androidx.compose.runtime.produceState<List<com.example.agent.core.LibraryRef>>(emptyList()) {
-            publishOnMain(viewModel.reformatLibrarySources())
-        }
-        SourceDocumentPicker(
-            files = sources,
-            onFromDevice = { sourceLauncher.launch(SOURCE_MIME_TYPES) },
-            onPick = { ref -> showSourcePicker = false; viewModel.pickReformatSourceFromLibrary(ref) },
-            onDismiss = { showSourcePicker = false }
-        )
-    }
-
     // Attachment Options Bottom Sheet (Attach File, Select Image, Scan Document)
     if (showAttachmentMenu) {
         ModalBottomSheet(

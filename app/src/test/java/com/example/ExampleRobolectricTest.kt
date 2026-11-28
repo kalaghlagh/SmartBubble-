@@ -1,5 +1,8 @@
 package com.example
 
+import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performScrollTo
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -117,6 +120,48 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("library_tab_templates").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("upload_template_button").assertExists()
+    }
+
+    /**
+     * Agent Chat's Document Reformatting shortcut opens the Reformatting workspace (the bottom
+     * bar's tab), with Insert File and Image; the old chat workflow (source picker, extraction of
+     * the document into the conversation) is not started: the conversation stays empty.
+     */
+    @Test
+    fun agentChat_documentReformatting_opensTheWorkspace_noChatExtraction() {
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("nav_chat").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("agent_shortcut_reformat").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("reformat_insert_file").assertExists()
+        composeTestRule.onNodeWithTag("reformat_image").assertExists()
+        assertTrue(composeTestRule.onAllNodesWithTag("source_picker").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeTestRule.onAllNodesWithTag("agent_workflow_bar").fetchSemanticsNodes().isEmpty())
+        // The bottom bar's Reformatting tab shows the same workspace.
+        composeTestRule.onNodeWithTag("nav_reformat").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("reformat_insert_file").assertExists()
+        // Back in the chat: no message was written (the shortcuts are still the empty-chat welcome).
+        composeTestRule.onNodeWithTag("nav_chat").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("agent_shortcut_reformat").assertExists()
+        assertTrue(composeTestRule.onAllNodesWithTag("agent_workflow_bar").fetchSemanticsNodes().isEmpty())
+        // Create Content from Template keeps its chat workflow.
+        composeTestRule.onNodeWithTag("agent_shortcut_template").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("agent_workflow_choose_template").assertExists()
+    }
+
+    @Test
+    fun agentChat_thesisAssistant_keepsItsChatWorkflow() {
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("nav_chat").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("agent_shortcut_thesis").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("agent_workflow_bar").assertExists()
+        assertTrue(composeTestRule.onAllNodesWithTag("reformat_screen").fetchSemanticsNodes().isEmpty())
     }
 
     @Test

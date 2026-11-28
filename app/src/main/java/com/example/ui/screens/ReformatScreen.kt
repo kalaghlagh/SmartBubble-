@@ -53,6 +53,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -65,14 +72,14 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.agent.office.BlockType
 import com.example.data.model.TemplateEntity
 import com.example.reformat.ExportFormat
 import com.example.reformat.ExportPreview
 import com.example.reformat.ReformatCore
 import com.example.reformat.ReformatState
 import com.example.reformat.SourceKind
-import com.example.reformat.WorkBlock
+import com.example.reformat.DocItem
+import com.example.reformat.ReformatEditor
 import com.example.ui.components.InlineSelect
 import com.example.ui.components.SelectGroup
 import com.example.ui.components.SelectOption
@@ -80,7 +87,7 @@ import com.example.ui.components.SelectOption
 /** Document types Insert File accepts: Word and PDF. */
 val REFORMAT_FILE_TYPES = arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 
-/** The bottom-navigation destination: wires the workspace to the ViewModel and the system pickers. */
+/** The bottom-navigation destination (also opened by Agent Chat's Document Reformatting shortcut). */
 @Composable
 fun ReformatScreen(viewModel: com.example.ui.SmartBubbleViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.reformat.state.collectAsState()
@@ -90,10 +97,9 @@ fun ReformatScreen(viewModel: com.example.ui.SmartBubbleViewModel, modifier: Mod
     ReformatWorkspace(
         state = state,
         templates = templates.filter { it.fileType.uppercase() in setOf("DOCX", "PDF") },
+        editor = viewModel.reformat,
         onInsertFile = { fileLauncher.launch(REFORMAT_FILE_TYPES) },
         onImage = { imageLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-        onEditText = viewModel.reformat::editText,
-        onEditCell = viewModel.reformat::editCell,
         onReset = viewModel.reformat::resetEdits,
         onRemoveSource = viewModel.reformat::removeSource,
         onFormatting = viewModel.reformat::setFormatting,
@@ -108,19 +114,19 @@ fun ReformatScreen(viewModel: com.example.ui.SmartBubbleViewModel, modifier: Mod
 
 /**
  * The Reformatting workspace: Insert File (Word, PDF) or Image (photo, scan read by OCR), the
- * imported content as editable blocks (uncertain OCR readings marked), the Formatting choice
- * (Keep Source Formatting or a Library template), Reset, and Create (PDF or DOC) with a checked
- * preview before saving to the Library. Stateless: everything comes from [state].
+ * imported content in a rich text editor (formatting toolbar, uncertain OCR readings tinted),
+ * the Formatting choice (Keep Source Formatting or a Library template: the overall design, kept
+ * apart from the text formatting), Reset, and Create (PDF or DOC) with a checked preview before
+ * saving to the Library. Its state comes from [state]; [editor] receives the editing commands.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReformatWorkspace(
     state: ReformatState,
     templates: List<TemplateEntity>,
+    editor: ReformatEditor,
     onInsertFile: () -> Unit,
     onImage: () -> Unit,
-    onEditText: (Int, String) -> Unit,
-    onEditCell: (Int, Int, Int, String) -> Unit,
     onReset: () -> Unit,
     onRemoveSource: () -> Unit,
     onFormatting: (String?) -> Unit,
@@ -129,10 +135,16 @@ fun ReformatWorkspace(
     onSave: () -> Unit,
     onOpenSaved: (String) -> Unit,
     onDismissError: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    holder: RichEditorHolder = remember { RichEditorHolder() }
 ) {
     var askFormat by rememberSaveable { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    // A new source: positions and focus of the previous document no longer apply.
+    LaunchedEffect(state.source?.path) { holder.reset() }
+    val headerItems = 3
     Column(modifier.fillMaxSize().background(colors.background).imePadding().testTag("reformat_screen")) {
         Surface(color = colors.surface, tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -144,6 +156,7 @@ fun ReformatWorkspace(
             }
         }
         LazyColumn(
+            state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth().testTag("reformat_list"),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -186,18 +199,40 @@ fun ReformatWorkspace(
                         )
                         if (templates.isEmpty()) Text(stringResource(R.string.reformat_no_templates), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         val note = when {
-                            selected != null -> stringResource(R.string.reformat_template_note, ReformatCore.mapping(ReformatCore.current(state.blocks)).let { "${it.headings}/${it.paragraphs}/${it.tables}" })
+                            selected != null -> stringResource(R.string.reformat_template_note, ReformatCore.mapping(state.doc).let { "${it.headings}/${it.paragraphs}/${it.tables}" })
                             src.kind == SourceKind.DOCX -> stringResource(R.string.reformat_keep_docx_note)
                             else -> stringResource(R.string.reformat_reconstruct_note)
                         }
                         Text(note, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.testTag("reformat_formatting_note"))
                     }
                 }
-                items(state.blocks, key = { "b" + it.block.index }) { w -> BlockEditor(w, src.kind, onEditText, onEditCell) }
+                itemsIndexed(state.doc.items, key = { i, it -> "i$i-" + it.javaClass.simpleName }) { i, it ->
+                    when (it) {
+                        is DocItem.Text -> RichTextItem(i, it, holder, editor, enabled = !state.busy)
+                        is DocItem.Table -> RichTableItem(i, it, editor, enabled = !state.busy, sourceWordTable = !it.editable, removable = it.block == null)
+                        is DocItem.Break -> RichBreakItem(i, it, editor, enabled = !state.busy)
+                    }
+                }
             }
         }
         if (state.source != null) {
-            Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+            RichToolbar(
+                doc = state.doc, holder = holder, editor = editor, canUndo = state.canUndo, canRedo = state.canRedo, enabled = !state.busy,
+                onFind = { q ->
+                    val hit = findNext(state.doc, holder, q)
+                    if (hit != null) {
+                        holder.selections[hit.first] = hit.second
+                        holder.focused = hit.first
+                        scope.launch {
+                            listState.animateScrollToItem(headerItems + hit.first)
+                            runCatching { holder.requester(hit.first).requestFocus() }
+                        }
+                    }
+                    hit != null
+                }
+            )
+            // While the keyboard is open the editor keeps the room: Create comes back when it closes.
+            if (!WindowInsets.isImeVisible) Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         stringResource(if (state.hasEdits) R.string.reformat_unsaved_edits else R.string.reformat_no_edits),
@@ -254,65 +289,14 @@ private fun SourceCard(state: ReformatState, onRemove: () -> Unit, onReset: () -
                 }
             }
             if (src.scanned || src.kind == SourceKind.IMAGE) Text(stringResource(R.string.reformat_scanned_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (state.uncertainBlocks > 0) Text(stringResource(R.string.reformat_uncertain, state.uncertainBlocks), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("reformat_uncertain"))
+            if (state.uncertainBlocks > 0) Text(stringResource(R.string.reformat_uncertain, state.uncertainBlocks) + " " + stringResource(R.string.reformat_check_reading),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("reformat_uncertain"))
             TextButton(onClick = onReset, enabled = state.hasEdits && !state.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("reformat_reset")) {
                 Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.reformat_reset))
             }
         }
     }
-}
-
-/** One block: a field the user edits directly; the text keeps its own direction (Arabic right to left). */
-@Composable
-private fun BlockEditor(w: WorkBlock, kind: SourceKind, onEditText: (Int, String) -> Unit, onEditCell: (Int, Int, Int, String) -> Unit) {
-    val b = w.block
-    val style = when (b.type) {
-        BlockType.HEADING -> MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, textDirection = TextDirection.Content)
-        else -> MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content)
-    }
-    val label = stringResource(
-        when (b.type) {
-            BlockType.HEADING -> R.string.reformat_block_heading
-            BlockType.LIST_ITEM -> R.string.reformat_block_list
-            BlockType.TABLE -> R.string.reformat_block_table
-            else -> R.string.reformat_block_paragraph
-        }
-    )
-    if (b.type == BlockType.TABLE) {
-        // Word tables keep their own formatting when unchanged; they are edited through a template.
-        val editable = kind != SourceKind.DOCX
-        Column(Modifier.fillMaxWidth().testTag("reformat_table_${b.index}"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            // Wide tables scroll sideways inside their own area instead of pushing the page.
-            Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                w.rows.forEachIndexed { r, cells ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        cells.forEachIndexed { c, v ->
-                            OutlinedTextField(
-                                value = v, onValueChange = { onEditCell(b.index, r, c, it) }, readOnly = !editable,
-                                textStyle = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
-                                modifier = Modifier.widthIn(min = 96.dp, max = 220.dp).testTag("reformat_cell_${b.index}_${r}_$c")
-                            )
-                        }
-                    }
-                }
-            }
-            if (!editable) Text(stringResource(R.string.reformat_docx_table_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        return
-    }
-    val support: (@Composable () -> Unit)? = if (b.uncertain) { { Text(stringResource(R.string.reformat_check_reading)) } } else null
-    OutlinedTextField(
-        value = w.text,
-        onValueChange = { onEditText(b.index, it) },
-        textStyle = style,
-        label = { Text(label) },
-        isError = b.uncertain,
-        supportingText = support,
-        modifier = Modifier.fillMaxWidth().testTag("reformat_block_${b.index}")
-    )
 }
 
 @Composable
@@ -359,6 +343,9 @@ private fun reformatNoteText(code: String): String {
         "arabic_glyph_forms", "arabic_order" -> stringResource(R.string.reformat_note_arabic)
         "arabic_direction" -> stringResource(R.string.reformat_note_arabic_direction, n.toIntOrNull() ?: 0)
         "parts_lost" -> stringResource(R.string.reformat_note_parts_lost)
+        "format_not_applied" -> stringResource(R.string.reformat_note_format_not_applied, n.toIntOrNull() ?: 0)
+        "format_mismatch" -> stringResource(R.string.reformat_note_format_mismatch, n.toIntOrNull() ?: 0)
+        "fonts_substituted" -> stringResource(R.string.reformat_note_fonts_substituted)
         "output_unreadable", "output_missing" -> stringResource(R.string.reformat_note_unreadable)
         else -> code
     }

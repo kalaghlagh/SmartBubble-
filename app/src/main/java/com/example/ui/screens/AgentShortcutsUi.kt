@@ -50,13 +50,6 @@ import com.example.R
 import com.example.agent.AgentWorkflow
 import com.example.agent.core.LibraryRef
 
-/** Document types a source document can be (picked from the phone): PDF, Word, images. */
-val SOURCE_MIME_TYPES = arrayOf(
-    "application/pdf",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "image/png", "image/jpeg", "image/webp"
-)
-
 private data class Shortcut(val workflow: AgentWorkflow, val icon: ImageVector, val title: Int, val description: Int, val tag: String)
 
 private val shortcuts = listOf(
@@ -131,8 +124,6 @@ private fun ShortcutCard(s: Shortcut, onShortcut: (AgentWorkflow) -> Unit, modif
 @Composable
 fun AgentWorkflowBar(
     workflow: AgentWorkflow,
-    source: LibraryRef?,
-    onChooseSource: () -> Unit,
     onChooseTemplate: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -148,71 +139,17 @@ fun AgentWorkflowBar(
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(stringResource(title), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (workflow == AgentWorkflow.REFORMAT && source != null) {
-                    Text(source.title, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("agent_workflow_source"))
-                }
             }
             when (workflow) {
-                AgentWorkflow.REFORMAT -> TextButton(onClick = onChooseSource, modifier = Modifier.heightIn(min = 48.dp).testTag("agent_workflow_choose_source")) {
-                    Text(stringResource(if (source == null) R.string.agent_source_choose else R.string.agent_source_change), maxLines = 2)
-                }
                 AgentWorkflow.TEMPLATE -> TextButton(onClick = onChooseTemplate, modifier = Modifier.heightIn(min = 48.dp).testTag("agent_workflow_choose_template")) {
                     Text(stringResource(R.string.chat_select_template), maxLines = 2)
                 }
-                AgentWorkflow.THESIS -> Unit
+                // Document Reformatting never sets a chat workflow (it opens the Reformatting workspace).
+                AgentWorkflow.THESIS, AgentWorkflow.REFORMAT -> Unit
             }
             IconButton(onClick = onClose, modifier = Modifier.size(48.dp).testTag("agent_workflow_close")) {
                 Icon(Icons.Default.Close, contentDescription = stringResource(R.string.agent_workflow_end))
             }
         }
     }
-}
-
-/**
- * Picks the SOURCE document for Document Reformatting: from the phone (Storage Access Framework)
- * or from the Library. Templates are not listed here: they are chosen with the template picker.
- */
-@Composable
-fun SourceDocumentPicker(
-    files: List<LibraryRef>,
-    onFromDevice: () -> Unit,
-    onPick: (LibraryRef) -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("source_picker"),
-        title = { Text(stringResource(R.string.agent_source_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.agent_source_help), style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = onFromDevice, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("source_from_device")) {
-                    Icon(Icons.Default.PhoneAndroid, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.agent_source_from_device))
-                }
-                Text(stringResource(R.string.agent_source_from_library), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                if (files.isEmpty()) {
-                    Text(stringResource(R.string.agent_source_library_empty), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("source_library_empty"))
-                } else {
-                    LazyColumn(Modifier.heightIn(max = 280.dp)) {
-                        items(files, key = { it.fileId }) { f ->
-                            Row(
-                                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp))
-                                    .clickable(role = Role.Button) { onPick(f) }.padding(horizontal = 8.dp).testTag("source_library_${f.id}"),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                                Spacer(Modifier.width(8.dp))
-                                Text(f.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                Text(f.fileType, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.testTag("source_picker_cancel")) { Text(stringResource(R.string.agent_cancel)) } }
-    )
 }
