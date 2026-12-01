@@ -156,8 +156,15 @@ class ExampleRobolectricTest {
     @Test
     fun agentChat_thesisAssistant_keepsItsChatWorkflow() {
         composeTestRule.waitForIdle()
+        // The app database outlives one test (singleton): an earlier test can leave messages in the
+        // active conversation, which hides the shortcuts. Start from a new, empty conversation.
+        composeTestRule.runOnUiThread {
+            androidx.lifecycle.ViewModelProvider(composeTestRule.activity)[com.example.ui.SmartBubbleViewModel::class.java].startNewConversation()
+        }
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("nav_chat").performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.waitUntil(10_000) { composeTestRule.onAllNodesWithTag("agent_shortcut_thesis").fetchSemanticsNodes().isNotEmpty() }
         composeTestRule.onNodeWithTag("agent_shortcut_thesis").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("agent_workflow_bar").assertExists()

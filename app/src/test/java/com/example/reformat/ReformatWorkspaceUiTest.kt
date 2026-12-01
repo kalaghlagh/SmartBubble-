@@ -52,6 +52,7 @@ import org.robolectric.annotation.GraphicsMode
  * and Arabic, at 320dp, in landscape and at font scale 2. The editor is a stand-in that applies
  * the workspace's own editing operations (the controller's are tested with real files).
  */
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class) // performTextInputSelection
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ReformatWorkspaceUiTest {
@@ -143,7 +144,9 @@ class ReformatWorkspaceUiTest {
 
     private fun openPanel(tab: Int) {
         if (compose.onAllNodes(hasTestTag("rt_tabs")).fetchSemanticsNodes().isEmpty()) tool("rt_more")
-        tool("rt_tab_$tab")
+        // The tabs fill the panel's width (no scroll container): click them directly.
+        compose.onNodeWithTag("rt_tab_$tab").performClick()
+        compose.waitForIdle()
     }
 
     @Test

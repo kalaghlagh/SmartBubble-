@@ -59,10 +59,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -232,7 +233,10 @@ fun ReformatWorkspace(
                 }
             )
             // While the keyboard is open the editor keeps the room: Create comes back when it closes.
-            if (!WindowInsets.isImeVisible) Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+            // The keyboard's height is read, not WindowInsets.isImeVisible: that one is true until
+            // the window first reports its insets, which would hide Create on a fresh screen.
+            val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            if (!imeOpen) Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         stringResource(if (state.hasEdits) R.string.reformat_unsaved_edits else R.string.reformat_no_edits),

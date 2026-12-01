@@ -45,10 +45,10 @@ data class ReformatState(
 }
 
 object ReformatCore {
-    private fun isArabic(c: Char) = c in '؀'..'ۿ' || c in 'ݐ'..'ݿ' || c in 'ࢠ'..'ࣿ'
+    private fun isArabic(c: Char) = c in '\u0600'..'\u06FF' || c in '\u0750'..'\u077F' || c in '\u08A0'..'\u08FF'
 
     /** Arabic presentation forms: glyph codes that look disconnected when written back as text. */
-    fun isPresentationForm(c: Char) = c in 'ﭐ'..'﷿' || c in 'ﹰ'..'﻿'
+    fun isPresentationForm(c: Char) = c in '\uFB50'..'\uFDFF' || c in '\uFE70'..'\uFEFF'
 
     fun arabicLetters(s: String) = s.filter { isArabic(it) }
 
@@ -93,11 +93,19 @@ object ReformatCore {
         )
     }
 
-    private fun squash(s: String) = s.replace(' ', ' ').replace(Regex("\\s+"), " ").trim()
+    private fun squash(s: String) = s.replace('\u2028', ' ').replace(Regex("\\s+"), " ").trim()
 
-    /** The texts the output must contain: every paragraph and every table cell. */
-    fun expectedTexts(doc: RichDoc): List<String> =
-        doc.paragraphs.map { it.text } + doc.tables.flatMap { t -> t.rows.flatten() }
+    /**
+     * The texts the output must contain: every paragraph and every table cell, in document order
+     * (the Arabic order check compares their letters with the output read from start to end).
+     */
+    fun expectedTexts(doc: RichDoc): List<String> = doc.items.flatMap { item ->
+        when (item) {
+            is DocItem.Text -> item.paras.map { it.text }
+            is DocItem.Table -> item.rows.flatten()
+            is DocItem.Break -> emptyList()
+        }
+    }
 
     /**
      * Checks the text read back from a generated file against what it must contain. [exact]: a

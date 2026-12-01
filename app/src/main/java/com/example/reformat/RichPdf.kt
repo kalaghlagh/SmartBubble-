@@ -99,7 +99,7 @@ class RichPdf(private val profile: TemplateProfile, private val decorate: Boolea
             .setTextDirection(if (rtl) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR)
             .setLineSpacing(0f, spacing)
             .setIncludePad(true)
-        if (align == ParaAlign.JUSTIFY && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) b.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD)
+        if (align == ParaAlign.JUSTIFY && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) b.setJustificationMode(com.example.document.pdf.interWordJustification())
         return b.build()
     }
 

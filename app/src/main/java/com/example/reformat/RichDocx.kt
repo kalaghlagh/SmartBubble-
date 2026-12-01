@@ -500,6 +500,8 @@ object RichDocx {
     private class Output(val parts: Map<String, ByteArray>) {
         val changed = LinkedHashMap<String, ByteArray>()
         private var styles: Document? = null
+        // Set when a style is added: a styles part only read (to find a style) is kept byte for byte.
+        private var stylesChanged = false
         private var numbering: Document? = null
         private val styleIds = HashMap<ParaStyle, String>()
         private var bulletNum: String? = null
@@ -540,6 +542,7 @@ object RichDocx {
                 var id = style.styleId!!
                 if (id in ids) id += "SB"
                 root.appendChild(styleElement(doc, style, id))
+                stylesChanged = true
                 id
             }
         }
@@ -616,7 +619,7 @@ object RichDocx {
         /** Serializes the changed parts, with the relationships and content types of added parts. */
         fun finish(document: Document) {
             changed["word/document.xml"] = serialize(document)
-            styles?.let { changed["word/styles.xml"] = serialize(it) }
+            styles?.takeIf { stylesChanged }?.let { changed["word/styles.xml"] = serialize(it) }
             numbering?.let { changed["word/numbering.xml"] = serialize(it) }
             if (pendingRels.isNotEmpty()) {
                 val relsName = "word/_rels/document.xml.rels"
