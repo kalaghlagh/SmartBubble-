@@ -144,7 +144,9 @@ class ReformatWorkspaceUiTest {
 
     private fun openPanel(tab: Int) {
         if (compose.onAllNodes(hasTestTag("rt_tabs")).fetchSemanticsNodes().isEmpty()) tool("rt_more")
-        tool("rt_tab_$tab")
+        // The tabs fill the panel's width (no scroll container): click them directly.
+        compose.onNodeWithTag("rt_tab_$tab").performClick()
+        compose.waitForIdle()
     }
 
     @Test

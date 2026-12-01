@@ -389,8 +389,9 @@ class ReformatWorkspaceTest {
         c.formatParas(en.item, at, at) { it.copy(style = ParaStyle.HEADING2) }
         c.setFormatting("tpl-x")
         val expected = c.state.value.doc
+        // "Edited" is now its own (bold) run: the file holds "Edited" and " after import." apart.
         withTimeout(10_000) {
-            while (File(workDir, "workspace.json").readTextOrEmpty().let { j -> !j.contains("Edited after import.") || !j.contains("tpl-x") || !j.contains("HEADING2") }) delay(10)
+            while (File(workDir, "workspace.json").readTextOrEmpty().let { j -> !j.contains("after import.") || !j.contains("tpl-x") || !j.contains("HEADING2") }) delay(10)
         }
         val again = controller()
         again.restore()

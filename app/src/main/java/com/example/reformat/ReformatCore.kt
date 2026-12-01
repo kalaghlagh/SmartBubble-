@@ -95,9 +95,17 @@ object ReformatCore {
 
     private fun squash(s: String) = s.replace('\u2028', ' ').replace(Regex("\\s+"), " ").trim()
 
-    /** The texts the output must contain: every paragraph and every table cell. */
-    fun expectedTexts(doc: RichDoc): List<String> =
-        doc.paragraphs.map { it.text } + doc.tables.flatMap { t -> t.rows.flatten() }
+    /**
+     * The texts the output must contain: every paragraph and every table cell, in document order
+     * (the Arabic order check compares their letters with the output read from start to end).
+     */
+    fun expectedTexts(doc: RichDoc): List<String> = doc.items.flatMap { item ->
+        when (item) {
+            is DocItem.Text -> item.paras.map { it.text }
+            is DocItem.Table -> item.rows.flatten()
+            is DocItem.Break -> emptyList()
+        }
+    }
 
     /**
      * Checks the text read back from a generated file against what it must contain. [exact]: a
