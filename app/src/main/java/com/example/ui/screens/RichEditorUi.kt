@@ -71,6 +71,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -307,6 +309,12 @@ fun RichTextItem(item: Int, t: DocItem.Text, holder: RichEditorHolder, editor: R
             if (local != text) { local = text; composition = null }
         }
     }
+    // Inserting a table or break forgets the focused item (holder.reset) while this field can keep
+    // the focus: tapping it again changes nothing, so the field gives the toolbar its item back.
+    var hasFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(holder, item) {
+        snapshotFlow { hasFocus && holder.focused == null }.collect { if (it) holder.focused = item }
+    }
     val colors = MaterialTheme.colorScheme
     val visual = remember(t.paras, colors.errorContainer, colors.primary) { RichVisual(t.paras, colors.errorContainer, colors.primary) }
     BasicTextField(
@@ -329,7 +337,7 @@ fun RichTextItem(item: Int, t: DocItem.Text, holder: RichEditorHolder, editor: R
         modifier = modifier
             .fillMaxWidth()
             .focusRequester(holder.requester(item))
-            .onFocusChanged { if (it.isFocused) holder.focused = item }
+            .onFocusChanged { hasFocus = it.isFocused; if (it.isFocused) holder.focused = item }
             .testTag("reformat_text_$item"),
         decorationBox = { inner ->
             Box(
@@ -437,8 +445,12 @@ private fun Chip(label: String, tag: String, selected: Boolean, onClick: () -> U
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RichToolbar(doc: RichDoc, holder: RichEditorHolder, editor: ReformatEditor, canUndo: Boolean, canRedo: Boolean, enabled: Boolean, onFind: (String) -> Boolean) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+fun RichToolbar(
+    doc: RichDoc, holder: RichEditorHolder, editor: ReformatEditor, canUndo: Boolean, canRedo: Boolean, enabled: Boolean,
+    /** The panel (Text, Paragraph, Edit) is open; [panelMaxHeight] bounds it, so the editing area keeps room. */
+    expanded: Boolean, onExpandedChange: (Boolean) -> Unit, panelMaxHeight: androidx.compose.ui.unit.Dp,
+    onFind: (String) -> Boolean
+) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val item = holder.focused?.takeIf { doc.items.getOrNull(it) is DocItem.Text }
     val t = item?.let { doc.items[it] as DocItem.Text }
@@ -486,7 +498,7 @@ fun RichToolbar(doc: RichDoc, holder: RichEditorHolder, editor: ReformatEditor, 
                 ToolButton(Icons.Default.FormatListNumbered, stringResource(R.string.rt_numbers), "rt_numbers",
                     { paras { it.copy(list = if (it.list == ListKind.NUMBER) ListKind.NONE else ListKind.NUMBER) } }, active, sel?.para?.list == ListKind.NUMBER)
                 ToolDivider()
-                ToolButton(if (expanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess, stringResource(if (expanded) R.string.rt_less else R.string.rt_more), "rt_more", { expanded = !expanded }, enabled, expanded)
+                ToolButton(if (expanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess, stringResource(if (expanded) R.string.rt_less else R.string.rt_more), "rt_more", { onExpandedChange(!expanded) }, enabled, expanded)
             }
             if (t == null && enabled) Text(
                 stringResource(R.string.rt_no_focus), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
@@ -500,7 +512,7 @@ fun RichToolbar(doc: RichDoc, holder: RichEditorHolder, editor: ReformatEditor, 
                     }
                 }
                 Column(
-                    Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp).testTag("rt_panel"),
+                    Modifier.fillMaxWidth().heightIn(max = panelMaxHeight).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp).testTag("rt_panel"),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     when (tab) {

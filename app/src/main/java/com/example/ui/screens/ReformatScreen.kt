@@ -62,6 +62,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -140,6 +141,12 @@ fun ReformatWorkspace(
     holder: RichEditorHolder = remember { RichEditorHolder() }
 ) {
     var askFormat by rememberSaveable { mutableStateOf(false) }
+    var panelOpen by rememberSaveable { mutableStateOf(false) }
+    // A short window (landscape phone): with the panel open the title bar gives its room to the
+    // editing area, and the panel takes at most a quarter of the height.
+    val screenHeight = LocalConfiguration.current.screenHeightDp
+    val compactHeight = screenHeight < 480
+    val panelMaxHeight = if (compactHeight) (screenHeight / 4).dp.coerceAtLeast(72.dp) else 240.dp
     val colors = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -147,7 +154,7 @@ fun ReformatWorkspace(
     LaunchedEffect(state.source?.path) { holder.reset() }
     val headerItems = 3
     Column(modifier.fillMaxSize().background(colors.background).imePadding().testTag("reformat_screen")) {
-        Surface(color = colors.surface, tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
+        if (!(compactHeight && panelOpen && state.source != null)) Surface(color = colors.surface, tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.EditNote, contentDescription = null, tint = colors.primary)
                 Spacer(Modifier.width(10.dp))
@@ -219,6 +226,7 @@ fun ReformatWorkspace(
         if (state.source != null) {
             RichToolbar(
                 doc = state.doc, holder = holder, editor = editor, canUndo = state.canUndo, canRedo = state.canRedo, enabled = !state.busy,
+                expanded = panelOpen, onExpandedChange = { panelOpen = it }, panelMaxHeight = panelMaxHeight,
                 onFind = { q ->
                     val hit = findNext(state.doc, holder, q)
                     if (hit != null) {
