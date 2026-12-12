@@ -437,11 +437,15 @@ private fun Chip(label: String, tag: String, selected: Boolean, onClick: () -> U
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RichToolbar(doc: RichDoc, holder: RichEditorHolder, editor: ReformatEditor, canUndo: Boolean, canRedo: Boolean, enabled: Boolean, onFind: (String) -> Boolean) {
+fun RichToolbar(doc: RichDoc, templateSpacing: Float?, holder: RichEditorHolder, editor: ReformatEditor, canUndo: Boolean, canRedo: Boolean, enabled: Boolean, onFind: (String) -> Boolean) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val item = holder.focused?.takeIf { doc.items.getOrNull(it) is DocItem.Text }
-    val t = item?.let { doc.items[it] as DocItem.Text }
+    val source = item?.let { doc.items[it] as DocItem.Text }
+    val t = remember(source, templateSpacing) {
+        if (source == null || templateSpacing == null) source
+        else RichEditing.lineSpacing(source, templateSpacing, defaultsOnly = true)
+    }
     val range = item?.let { holder.selection(it) }
     val start = range?.min ?: 0
     val end = range?.max ?: 0
@@ -505,7 +509,7 @@ fun RichToolbar(doc: RichDoc, holder: RichEditorHolder, editor: ReformatEditor, 
                 ) {
                     when (tab) {
                         0 -> TextPanel(sel, active, ::chars, onClear = { if (item != null) { editor.clearFormatting(item, start, end); holder.pending = null } })
-                        1 -> ParagraphPanel(sel, active, ::paras)
+                        1 -> ParagraphPanel(sel, active, ::paras, enabled, editor::spaceDocument)
                         else -> EditPanel(
                             active = active, enabled = enabled,
                             onSelectAll = { if (item != null && t != null) holder.selections[item] = TextRange(0, RichEditing.text(t).length) },
@@ -583,7 +587,7 @@ private fun TextPanel(sel: RichEditing.Selection?, active: Boolean, chars: ((Cha
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ParagraphPanel(sel: RichEditing.Selection?, active: Boolean, paras: ((com.example.reformat.ParaFormat) -> com.example.reformat.ParaFormat) -> Unit) {
+private fun ParagraphPanel(sel: RichEditing.Selection?, active: Boolean, paras: ((com.example.reformat.ParaFormat) -> com.example.reformat.ParaFormat) -> Unit, enabled: Boolean, spaceDocument: (Float) -> Unit) {
     val p = sel?.para
     Text(stringResource(R.string.rt_style), style = MaterialTheme.typography.labelLarge)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -601,10 +605,39 @@ private fun ParagraphPanel(sel: RichEditing.Selection?, active: Boolean, paras: 
         ToolButton(Icons.Default.FormatIndentDecrease, stringResource(R.string.rt_indent_less), "rt_indent_less", { paras { it.copy(level = (it.level - 1).coerceAtLeast(0)) } }, active && (p?.level ?: 0) > 0)
         ToolButton(Icons.Default.FormatIndentIncrease, stringResource(R.string.rt_indent_more), "rt_indent_more", { paras { it.copy(level = (it.level + 1).coerceAtMost(8)) } }, active && (p?.level ?: 0) < 8)
     }
-    Text(stringResource(R.string.rt_line_spacing), style = MaterialTheme.typography.labelLarge)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(1f, 1.15f, 1.5f, 2f).forEach { v -> Chip(v.toString(), "rt_line_$v", p?.lineSpacing == v, { if (active) paras { it.copy(lineSpacing = v) } }) }
+    var whole by remember { mutableStateOf(false) }
+    var custom by rememberSaveable { mutableStateOf("") }
+    val current = when {
+        sel == null -> "—"
+        sel.mixedLine -> stringResource(R.string.rt_line_mixed)
+        else -> p?.lineSpacing?.toString() ?: stringResource(R.string.rt_line_default)
     }
+    Text("${stringResource(R.string.rt_line_spacing)} · $current", style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.testTag("rt_line_current"))
+    fun applyLine(value: Float) {
+        if (whole && enabled) {
+            spaceDocument(value)
+            whole = false
+        } else if (active) paras { it.copy(lineSpacing = value, importedLine = false) }
+    }
+    Chip(stringResource(R.string.rt_line_all), "rt_line_all", whole, { if (enabled) whole = !whole })
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        RichEditing.linePresets.forEach { v ->
+            val label = when (v) {
+                1f -> "1.0 · ${stringResource(R.string.rt_line_single)}"
+                2f -> "2.0 · ${stringResource(R.string.rt_line_double)}"
+                else -> v.toString()
+            }
+            Chip(label, "rt_line_$v", sel?.mixedLine == false && p?.lineSpacing == v, { applyLine(v) })
+        }
+    }
+    val parsed = RichEditing.parseLine(custom)
+    OutlinedTextField(value = custom, onValueChange = { custom = it }, singleLine = true,
+        label = { Text(stringResource(R.string.rt_line_custom)) },
+        isError = custom.isNotBlank() && parsed == null,
+        modifier = Modifier.fillMaxWidth().testTag("rt_line_custom"))
+    TextButton(onClick = { parsed?.let(::applyLine) }, enabled = parsed != null && enabled && (whole || active),
+        modifier = Modifier.testTag("rt_line_apply")) { Text(stringResource(R.string.rt_line_apply)) }
     Text(stringResource(R.string.rt_space_before), style = MaterialTheme.typography.labelLarge)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(0, 6, 12, 18, 24).forEach { v -> Chip(stringResource(R.string.rt_points, v), "rt_before_$v", p?.beforePt == v, { if (active) paras { it.copy(beforePt = v) } }) }

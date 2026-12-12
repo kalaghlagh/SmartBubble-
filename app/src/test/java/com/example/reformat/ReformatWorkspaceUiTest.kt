@@ -75,6 +75,7 @@ class ReformatWorkspaceUiTest {
         private fun RichDoc.text(i: Int, f: (DocItem.Text) -> DocItem.Text) = copy(items = items.toMutableList().also { it[i] = f(it[i] as DocItem.Text) })
         override fun editText(item: Int, text: String, insertion: CharFormat?) = change("t$item") { it.text(item) { t -> RichEditing.applyText(t, text, insertion) } }
         override fun formatChars(item: Int, start: Int, end: Int, f: (CharFormat) -> CharFormat) = change { it.text(item) { t -> RichEditing.formatChars(t, start, end, f) } }
+        override fun spaceDocument(value: Float) = change { RichEditing.lineSpacing(it, value) }
         override fun formatParas(item: Int, start: Int, end: Int, f: (ParaFormat) -> ParaFormat) = change { it.text(item) { t -> RichEditing.formatParas(t, start, end, f) } }
         override fun clearFormatting(item: Int, start: Int, end: Int) = change { it.text(item) { t -> RichEditing.clearFormatting(t, start, end) } }
         override fun editCell(item: Int, row: Int, column: Int, text: String) = change { d ->
@@ -421,5 +422,26 @@ class ReformatWorkspaceUiTest {
         assertEquals("x", RichVisual(paras, androidx.compose.ui.graphics.Color.Red, androidx.compose.ui.graphics.Color.Blue).filter(AnnotatedString("x")).text.text)
         assertNull(null)
         assertFalse(false)
+    }
+
+    @Test
+    @Config(qualifiers = "fr-w360dp-h740dp")
+    fun customSpacing_preservesSelection_wholeDocumentIsOneStep() {
+        val holder = RichEditorHolder()
+        val (e, _) = show(loaded(), holder)
+        select(0, 7)
+        openPanel(1)
+        compose.onNodeWithTag("rt_line_custom").performScrollTo().performTextInput("1,37")
+        tool("rt_line_apply")
+        assertEquals(TextRange(0, 7), holder.selection(0))
+        assertEquals(1.37f, para(e, 0).fmt.lineSpacing)
+        val before = e.state.doc
+        tool("rt_line_all")
+        tool("rt_line_3.0")
+        assertTrue(e.state.doc.paragraphs.all { it.fmt.lineSpacing == 3f })
+        tool("rt_undo")
+        assertEquals(before, e.state.doc)
+        tool("rt_redo")
+        assertTrue(e.state.doc.paragraphs.all { it.fmt.lineSpacing == 3f })
     }
 }

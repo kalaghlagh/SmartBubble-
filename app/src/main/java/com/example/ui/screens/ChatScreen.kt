@@ -470,16 +470,6 @@ fun ChatScreen(
                 contentPadding = PaddingValues(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // A new conversation: the Agent's three shortcuts (the message box stays below).
-                if (messages.isEmpty() && !generatingHere) {
-                    item(key = "agent_welcome") {
-                        AgentWelcome(onShortcut = { w ->
-                            // Document Reformatting opens the Reformatting workspace (see startAgentShortcut).
-                            viewModel.startAgentShortcut(w)
-                            if (w == com.example.agent.AgentWorkflow.TEMPLATE) showTemplatePicker = true
-                        })
-                    }
-                }
                 items(messages, key = { it.id }) { msg ->
                     val isThesisProposal = msg.attachedDocType == com.example.thesis.THESIS_PROPOSAL_CARD
                     val attachedDoc = if (isThesisProposal) null else msg.attachedDocId?.let { docsById[it] }
@@ -542,14 +532,6 @@ fun ChatScreen(
                 }
             }
 
-            // The shortcut in use (compact, above the Agent panel and the message box).
-            agentState.workflow?.let { w ->
-                AgentWorkflowBar(
-                    workflow = w,
-                    onChooseTemplate = { showTemplatePicker = true },
-                    onClose = viewModel::endAgentWorkflow
-                )
-            }
             // Agent: model in use, provider switches, and the plan / controls of an Agent Mode task.
             AgentPanel(
                 task = agentState.task,

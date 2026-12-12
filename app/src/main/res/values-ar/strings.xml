@@ -1488,6 +1488,13 @@
     <string name="rt_insert_table">جدول</string>
     <string name="rt_italic">مائل</string>
     <string name="rt_less">أدوات أقل</string>
+    <string name="rt_line_single">مفرد</string>
+    <string name="rt_line_double">مزدوج</string>
+    <string name="rt_line_mixed">مختلط</string>
+    <string name="rt_line_default">افتراضي</string>
+    <string name="rt_line_all">المستند بالكامل</string>
+    <string name="rt_line_custom">مخصص (٠٫٥–١٠، منزلتان عشريتان كحد أقصى)</string>
+    <string name="rt_line_apply">تطبيق</string>
     <string name="rt_line_spacing">تباعد الأسطر</string>
     <string name="rt_more">مزيد من التنسيق</string>
     <string name="rt_no_focus">المس النص ثم اختر تنسيقًا.</string>

@@ -80,6 +80,12 @@ import com.example.reformat.ReformatCore
 import com.example.reformat.ReformatState
 import com.example.reformat.SourceKind
 import com.example.reformat.DocItem
+import com.example.reformat.RichEditing
+import com.example.reformat.RichDoc
+import com.example.reformat.RichPara
+import com.example.reformat.RichRun
+import com.example.reformat.templateSpacing
+import androidx.compose.ui.text.AnnotatedString
 import com.example.reformat.ReformatEditor
 import com.example.ui.components.InlineSelect
 import com.example.ui.components.SelectGroup
@@ -145,6 +151,8 @@ fun ReformatWorkspace(
     val scope = rememberCoroutineScope()
     // A new source: positions and focus of the previous document no longer apply.
     LaunchedEffect(state.source?.path) { holder.reset() }
+    val selected = templates.firstOrNull { it.id == state.templateId }
+    val spacing = remember(selected) { selected?.templateSpacing() }
     val headerItems = 3
     Column(modifier.fillMaxSize().background(colors.background).imePadding().testTag("reformat_screen")) {
         Surface(color = colors.surface, tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
@@ -182,7 +190,6 @@ fun ReformatWorkspace(
                 item(key = "formatting") {
                     val keep = SelectOption("keep", stringResource(R.string.reformat_keep_source), stringResource(R.string.reformat_keep_source_desc), Icons.Default.Verified)
                     val options = templates.map { t -> SelectOption(t.id, t.name, t.fileType.uppercase(), Icons.Default.Palette) }
-                    val selected = state.templateId?.let { id -> templates.firstOrNull { it.id == id } }
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(stringResource(R.string.reformat_formatting), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                         InlineSelect(
@@ -209,7 +216,12 @@ fun ReformatWorkspace(
                 }
                 itemsIndexed(state.doc.items, key = { i, it -> "i$i-" + it.javaClass.simpleName }) { i, it ->
                     when (it) {
-                        is DocItem.Text -> RichTextItem(i, it, holder, editor, enabled = !state.busy)
+                        is DocItem.Text -> {
+                            val shown = remember(it, spacing) {
+                                if (spacing == null) it else RichEditing.lineSpacing(it, spacing, defaultsOnly = true)
+                            }
+                            RichTextItem(i, shown, holder, editor, enabled = !state.busy)
+                        }
                         is DocItem.Table -> RichTableItem(i, it, editor, enabled = !state.busy, sourceWordTable = !it.editable, removable = it.block == null)
                         is DocItem.Break -> RichBreakItem(i, it, editor, enabled = !state.busy)
                     }
@@ -218,7 +230,7 @@ fun ReformatWorkspace(
         }
         if (state.source != null) {
             RichToolbar(
-                doc = state.doc, holder = holder, editor = editor, canUndo = state.canUndo, canRedo = state.canRedo, enabled = !state.busy,
+                doc = state.doc, templateSpacing = spacing, holder = holder, editor = editor, canUndo = state.canUndo, canRedo = state.canRedo, enabled = !state.busy,
                 onFind = { q ->
                     val hit = findNext(state.doc, holder, q)
                     if (hit != null) {
@@ -265,7 +277,12 @@ fun ReformatWorkspace(
             dismissButton = { TextButton(onClick = { askFormat = false }) { Text(stringResource(R.string.action_cancel)) } }
         )
     }
-    state.preview?.let { PreviewDialog(it, state, onClosePreview, onSave, onOpenSaved) }
+    state.preview?.let {
+        val displayed = remember(state.doc, spacing) {
+            if (spacing == null) state.doc else RichEditing.lineSpacing(state.doc, spacing, defaultsOnly = true)
+        }
+        PreviewDialog(it, state.busy, displayed, onClosePreview, onSave, onOpenSaved)
+    }
     state.error?.let { code ->
         AlertDialog(
             onDismissRequest = onDismissError,
@@ -304,7 +321,7 @@ private fun SourceCard(state: ReformatState, onRemove: () -> Unit, onReset: () -
 }
 
 @Composable
-private fun PreviewDialog(p: ExportPreview, state: ReformatState, onClose: () -> Unit, onSave: () -> Unit, onOpenSaved: (String) -> Unit) {
+private fun PreviewDialog(p: ExportPreview, busy: Boolean, displayed: RichDoc, onClose: () -> Unit, onSave: () -> Unit, onOpenSaved: (String) -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         modifier = Modifier.testTag("reformat_preview"),
@@ -319,7 +336,11 @@ private fun PreviewDialog(p: ExportPreview, state: ReformatState, onClose: () ->
                         modifier = Modifier.testTag("reformat_note_" + code.substringBefore(':')))
                 }
                 Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(8.dp)).padding(8.dp)) {
-                    Text(p.text.take(4_000).ifBlank { stringResource(R.string.reformat_preview_no_text) },
+                    val colors = MaterialTheme.colorScheme
+                    val sample = remember(displayed) { previewParagraphs(displayed) }
+                    val plain = sample.joinToString("\n") { it.text }
+                    val styled = RichVisual(sample, colors.errorContainer, colors.primary).filter(AnnotatedString(plain)).text
+                    Text(if (plain.isBlank()) AnnotatedString(stringResource(R.string.reformat_preview_no_text)) else styled,
                         style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content), modifier = Modifier.testTag("reformat_preview_text"))
                 }
                 if (p.savedDocumentId != null) Text(stringResource(R.string.reformat_saved), color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("reformat_saved"))
@@ -327,7 +348,7 @@ private fun PreviewDialog(p: ExportPreview, state: ReformatState, onClose: () ->
         },
         confirmButton = {
             if (p.savedDocumentId != null) TextButton(onClick = { onOpenSaved(p.savedDocumentId) }, modifier = Modifier.testTag("reformat_open_saved")) { Text(stringResource(R.string.reformat_open)) }
-            else Button(onClick = onSave, enabled = p.valid && !state.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("reformat_save")) { Text(stringResource(R.string.reformat_save_library)) }
+            else Button(onClick = onSave, enabled = p.valid && !busy, modifier = Modifier.heightIn(min = 48.dp).testTag("reformat_save")) { Text(stringResource(R.string.reformat_save_library)) }
         },
         dismissButton = { TextButton(onClick = onClose, modifier = Modifier.testTag("reformat_back_to_edit")) { Text(stringResource(R.string.reformat_back_to_edit)) } }
     )
@@ -371,3 +392,27 @@ fun reformatErrorText(code: String): String = stringResource(
         else -> R.string.reformat_error_generic
     }
 )
+
+// Bound the preview without losing paragraph metadata or flattening inline styles.
+private fun previewParagraphs(doc: RichDoc): List<RichPara> = buildList {
+    var left = 4000
+    for (item in doc.items) {
+        val paragraphs = when (item) {
+            is DocItem.Text -> item.paras.asSequence()
+            is DocItem.Table -> item.rows.asSequence().map { RichPara(listOf(RichRun(it.joinToString(" | ")))) }
+            is DocItem.Break -> sequenceOf(RichPara(emptyList()))
+        }
+        for (para in paragraphs) {
+            if (left <= 0) return@buildList
+            val runs = buildList {
+                for (run in para.runs) {
+                    if (left <= 0) break
+                    add(run.copy(text = run.text.take(left)))
+                    left -= run.text.length
+                }
+            }
+            add(para.copy(runs = runs))
+            left--
+        }
+    }
+}

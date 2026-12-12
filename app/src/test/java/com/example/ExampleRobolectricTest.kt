@@ -122,53 +122,23 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("upload_template_button").assertExists()
     }
 
-    /**
-     * Agent Chat's Document Reformatting shortcut opens the Reformatting workspace (the bottom
-     * bar's tab), with Insert File and Image; the old chat workflow (source picker, extraction of
-     * the document into the conversation) is not started: the conversation stays empty.
-     */
     @Test
-    fun agentChat_documentReformatting_opensTheWorkspace_noChatExtraction() {
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("nav_chat").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("agent_shortcut_reformat").performScrollTo().performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("reformat_insert_file").assertExists()
-        composeTestRule.onNodeWithTag("reformat_image").assertExists()
-        assertTrue(composeTestRule.onAllNodesWithTag("source_picker").fetchSemanticsNodes().isEmpty())
-        assertTrue(composeTestRule.onAllNodesWithTag("agent_workflow_bar").fetchSemanticsNodes().isEmpty())
-        // The bottom bar's Reformatting tab shows the same workspace.
-        composeTestRule.onNodeWithTag("nav_reformat").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("reformat_insert_file").assertExists()
-        // Back in the chat: no message was written (the shortcuts are still the empty-chat welcome).
-        composeTestRule.onNodeWithTag("nav_chat").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("agent_shortcut_reformat").assertExists()
-        assertTrue(composeTestRule.onAllNodesWithTag("agent_workflow_bar").fetchSemanticsNodes().isEmpty())
-        // Create Content from Template keeps its chat workflow.
-        composeTestRule.onNodeWithTag("agent_shortcut_template").performScrollTo().performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("agent_workflow_choose_template").assertExists()
-    }
-
-    @Test
-    fun agentChat_thesisAssistant_keepsItsChatWorkflow() {
-        composeTestRule.waitForIdle()
-        // The app database outlives one test (singleton): an earlier test can leave messages in the
-        // active conversation, which hides the shortcuts. Start from a new, empty conversation.
+    fun emptyChat_keepsComposerAndHistory_withoutWorkflowShortcuts() {
         composeTestRule.runOnUiThread {
             androidx.lifecycle.ViewModelProvider(composeTestRule.activity)[com.example.ui.SmartBubbleViewModel::class.java].startNewConversation()
         }
-        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("nav_chat").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.waitUntil(10_000) { composeTestRule.onAllNodesWithTag("agent_shortcut_thesis").fetchSemanticsNodes().isNotEmpty() }
-        composeTestRule.onNodeWithTag("agent_shortcut_thesis").performScrollTo().performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("agent_workflow_bar").assertExists()
-        assertTrue(composeTestRule.onAllNodesWithTag("reformat_screen").fetchSemanticsNodes().isEmpty())
+        listOf("agent_shortcut_reformat", "agent_shortcut_template", "agent_shortcut_thesis",
+            "agent_workflow_bar", "agent_workflow_choose_template").forEach {
+            assertTrue(composeTestRule.onAllNodesWithTag(it).fetchSemanticsNodes().isEmpty())
+        }
+        listOf("chat_attach_button", "chat_voice_button", "chat_menu_button", "chat_input_field").forEach {
+            composeTestRule.onNodeWithTag(it).assertExists()
+        }
+        composeTestRule.onNodeWithTag("chat_attach_button").performClick()
+        composeTestRule.onNodeWithTag("chat_action_attach_file").assertExists()
+        composeTestRule.onNodeWithTag("chat_action_select_image").assertExists()
     }
 
     @Test
@@ -177,6 +147,9 @@ class ExampleRobolectricTest {
 
         // Tab 1: Chat (initial)
         composeTestRule.onNodeWithTag("nav_chat").assertExists()
+
+        composeTestRule.onNodeWithTag("nav_thesis").performClick()
+        composeTestRule.onNodeWithTag("thesis_workspace").assertExists()
 
         // Tab 2: Reformatting
         composeTestRule.onNodeWithTag("nav_reformat").performClick()

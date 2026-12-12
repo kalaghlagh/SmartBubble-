@@ -260,6 +260,8 @@ class ReformatController(
         d.withText(item) { RichEditing.formatChars(it, start, end, f) }
     }
 
+    override fun spaceDocument(value: Float) = change { RichEditing.lineSpacing(it, value) }
+
     override fun formatParas(item: Int, start: Int, end: Int, f: (ParaFormat) -> ParaFormat) = change { d ->
         d.withText(item) { RichEditing.formatParas(it, start, end, f) }
     }
@@ -348,11 +350,12 @@ class ReformatController(
             previewDir.deleteRecursively(); previewDir.mkdirs()
             File(previewDir, "result." + format.extension)
         }
+        val effective = template?.templateSpacing()?.let { s.copy(doc = RichEditing.lineSpacing(s.doc, it, defaultsOnly = true)) } ?: s
         val notes = ArrayList<String>()
-        val skip = withContext(io) { render(src, s, template, format, file, out, notes) }
+        val skip = withContext(io) { render(src, effective, template, format, file, out, notes) }
         val text = withContext(io) { OfficeOutput.text(out, if (format == ExportFormat.PDF) "PDF" else "DOCX") }
         val (issues, checkNotes) = ReformatCore.check(ReformatCore.expectedTexts(s.doc), text, exact = format == ExportFormat.DOCX)
-        val structure = withContext(io) { structureIssues(out, format, src, template, s.doc, skip) }
+        val structure = withContext(io) { structureIssues(out, format, src, template, effective.doc, skip) }
         _state.value = _state.value.copy(
             preview = ExportPreview(out.absolutePath, format, template?.name, text.take(20_000), issues + structure, notes + checkNotes)
         )
@@ -512,4 +515,10 @@ object RtlCheck {
             wrong
         }
     } catch (e: Exception) { -1 }
+}
+
+internal fun TemplateEntity.templateSpacing(): Float? {
+    val value = TemplateProfile.fromJson(profileJson).lineSpacing
+    // Match the precision of the Word reader used for post-export validation.
+    return value.takeIf { it.isFinite() && it > 0f }?.let { Math.round(it * 100) / 100f }?.takeIf { it > 0f }
 }
