@@ -6,6 +6,35 @@ package com.example.reformat
  * a selection [start, end) of that text. Pure functions, unit-tested on the JVM.
  */
 object RichEditing {
+    val linePresets = listOf(1f, 1.15f, 1.5f, 2f, 2.5f, 3f)
+
+    fun parseLine(input: String): Float? {
+        val normalized = input.trim().map {
+            when (it) {
+                ',', '٫' -> '.'
+                else -> it.digitToIntOrNull()?.digitToChar() ?: it
+            }
+        }.joinToString("")
+        if (!Regex("[0-9]+([.][0-9]{1,2})?").matches(normalized)) return null
+        return normalized.toFloatOrNull()?.takeIf { it in 0.5f..10f }
+    }
+
+    fun lineSpacing(doc: RichDoc, value: Float, defaultsOnly: Boolean = false): RichDoc {
+        require(value.isFinite() && value > 0)
+        return doc.copy(items = doc.items.map { item ->
+            if (item is DocItem.Text) lineSpacing(item, value, defaultsOnly) else item
+        })
+    }
+
+    fun lineSpacing(item: DocItem.Text, value: Float, defaultsOnly: Boolean): DocItem.Text {
+        val paras = item.paras.map { p ->
+            val f = p.fmt
+            if ((defaultsOnly && f.lineSpacing != null && !f.importedLine) ||
+                (f.lineSpacing == value && !f.importedLine)) p
+            else p.copy(fmt = f.copy(lineSpacing = value, importedLine = false))
+        }
+        return if (paras == item.paras) item else item.copy(paras = paras)
+    }
 
     fun text(t: DocItem.Text): String = t.paras.joinToString("\n") { it.text }
 
@@ -149,7 +178,7 @@ object RichEditing {
         val bold: Boolean, val italic: Boolean, val underline: Boolean, val strike: Boolean,
         /** Common value of the selection, null when mixed or not set. */
         val font: String?, val sizePt: Float?, val color: Int?, val highlight: Int?,
-        val para: ParaFormat, val rtl: Boolean
+        val para: ParaFormat, val rtl: Boolean, val mixedLine: Boolean
     )
 
     fun selection(t: DocItem.Text, start: Int, end: Int, pending: CharFormat? = null): Selection {
@@ -159,7 +188,8 @@ object RichEditing {
         return Selection(
             bold = chars.all { it.bold }, italic = chars.all { it.italic }, underline = chars.all { it.underline }, strike = chars.all { it.strike },
             font = common { it.font }, sizePt = common { it.sizePt }, color = common { it.color }, highlight = common { it.highlight },
-            para = para.fmt, rtl = para.rtl
+            para = para.fmt, rtl = para.rtl,
+            mixedLine = parasIn(t, start, end).any { t.paras[it].fmt.lineSpacing != para.fmt.lineSpacing }
         )
     }
 
@@ -252,6 +282,7 @@ class RichHistory(private val limit: Int = 100, private val mergeMs: Long = 1500
 interface ReformatEditor {
     fun editText(item: Int, text: String, insertion: CharFormat? = null)
     fun formatChars(item: Int, start: Int, end: Int, f: (CharFormat) -> CharFormat)
+    fun spaceDocument(value: Float)
     fun formatParas(item: Int, start: Int, end: Int, f: (ParaFormat) -> ParaFormat)
     fun clearFormatting(item: Int, start: Int, end: Int)
     fun editCell(item: Int, row: Int, column: Int, text: String)

@@ -106,6 +106,7 @@ class ProviderRoutingTest {
         )
         assertEquals("from C", s.ask())
         assertEquals(listOf("A", "B", "C"), order())
+        assertEquals("C", s.serving?.id)
         assertEquals(listOf(AiErrorKind.TIMEOUT, AiErrorKind.NETWORK_UNAVAILABLE, null), s.attempts.map { it.error })
     }
 

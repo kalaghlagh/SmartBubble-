@@ -188,6 +188,7 @@ object RichDocx {
         val line = sp?.wAttr("line")?.toIntOrNull()?.takeIf { (sp.wAttr("lineRule") ?: "auto") == "auto" }
         return ParaFormat(
             style = style, align = align, dir = dir, list = list, level = level,
+            importedLine = line != null,
             lineSpacing = line?.let { (it / 240f * 100).roundToInt() / 100f },
             beforePt = sp?.wAttr("before")?.toIntOrNull()?.let { (it / 20f).roundToInt() },
             afterPt = sp?.wAttr("after")?.toIntOrNull()?.let { (it / 20f).roundToInt() }
@@ -855,7 +856,7 @@ object RichDocx {
     private fun norm(p: RichPara) = Triple(
         p.text,
         p.runs.filter { it.text.isNotEmpty() }.flatMap { r -> List(r.text.length) { r.fmt } },
-        p.fmt.copy(dir = if (p.rtl) ParaDir.RTL else ParaDir.LTR)
+        p.fmt.copy(importedLine = false, dir = if (p.rtl) ParaDir.RTL else ParaDir.LTR)
     )
 
     /**

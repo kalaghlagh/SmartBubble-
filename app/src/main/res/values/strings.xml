@@ -1480,6 +1480,13 @@
     <string name="rt_insert_table">Table</string>
     <string name="rt_italic">Italic</string>
     <string name="rt_less">Fewer tools</string>
+    <string name="rt_line_single">Single</string>
+    <string name="rt_line_double">Double</string>
+    <string name="rt_line_mixed">Mixed</string>
+    <string name="rt_line_default">Default</string>
+    <string name="rt_line_all">Entire document</string>
+    <string name="rt_line_custom">Custom (0.5–10, up to 2 decimals)</string>
+    <string name="rt_line_apply">Apply</string>
     <string name="rt_line_spacing">Line spacing</string>
     <string name="rt_more">More formatting</string>
     <string name="rt_no_focus">Tap in the text, then choose a format.</string>

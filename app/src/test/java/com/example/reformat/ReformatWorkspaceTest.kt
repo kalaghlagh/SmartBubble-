@@ -386,7 +386,7 @@ class ReformatWorkspaceTest {
         // Formatting is part of the workspace: it survives the restart too.
         val at = c.startOf(en)
         c.formatChars(en.item, at, at + "Edited".length) { it.copy(bold = true, color = 0xC00000) }
-        c.formatParas(en.item, at, at) { it.copy(style = ParaStyle.HEADING2) }
+        c.formatParas(en.item, at, at) { it.copy(style = ParaStyle.HEADING2, lineSpacing = 1.37f) }
         c.setFormatting("tpl-x")
         val expected = c.state.value.doc
         // "Edited" is now its own (bold) run: the file holds "Edited" and " after import." apart.
@@ -401,6 +401,7 @@ class ReformatWorkspaceTest {
         assertTrue(s.hasEdits)
         val restored = paraWith(again, "Edited after import.").para
         assertEquals(ParaStyle.HEADING2, restored.fmt.style)
+        assertEquals(1.37f, restored.fmt.lineSpacing)
         assertEquals(CharFormat(bold = true, color = 0xC00000), restored.runs.first().fmt)
         assertEquals("tpl-x", s.templateId)
         // Removing the source clears the workspace and its private copy.
@@ -510,7 +511,7 @@ class ReformatWorkspaceTest {
     @Test
     fun libraryTemplate_richFormatting_keptInTheTemplateCopy() = runBlocking {
         val tf = templateDocx()
-        db.templateDao().insertTemplate(TemplateEntity("tpl-r", "Report", "DOCX", tf.path, TemplateProfile.defaultProfile().toJson()))
+        db.templateDao().insertTemplate(TemplateEntity("tpl-r", "Report", "DOCX", tf.path, TemplateProfile.defaultProfile().copy(lineSpacing = 2.5f).toJson()))
         val c = controller()
         c.importBytes("Rapport.docx", goldenDocx())
         formatGolden(c)
@@ -523,6 +524,8 @@ class ReformatWorkspaceTest {
         assertTrue("${p.issues} ${p.notes}", p.valid)
         val back = RichDocx.read(File(p.path)).doc
         assertEquals(rich, back.paragraphs.first { it.text.contains("rapport est") }.runs.first { it.text == "rapport" }.fmt)
+        assertEquals(2.5f, back.paragraphs.first { it.text == "Rapport annuel" }.fmt.lineSpacing)
+        assertEquals(1.5f, back.paragraphs.first { it.text == "Signature" }.fmt.lineSpacing)
         assertEquals(ParaStyle.HEADING1, back.paragraphs.first { it.text == "Rapport annuel" }.fmt.style)
         assertEquals(ParaStyle.HEADING2, back.paragraphs.first { it.text == "Signature" }.fmt.style)
         // The template's own Heading 1 style is used (found by name), Heading 2 is added.
@@ -618,5 +621,19 @@ class ReformatWorkspaceTest {
         }
         assertTrue("${p!!.issues} ${p.notes}", p.valid)
         assertTrue(PdfDocumentReader.open(File(p.path)).pages().isNotEmpty())
+    }
+
+    @Test
+    fun pdfSpacing_increasesWrappedParagraphPageCount() {
+        val text = "Rapport annuel طلب REF 2026 ".repeat(500)
+        val doc = RichDoc(listOf(DocItem.Text(listOf(RichText.para(text)))))
+        fun pages(value: Float): Int {
+            val out = File(workDir, "spacing-$value.pdf")
+            RichPdf(TemplateProfile.defaultProfile(), decorate = false).render(RichEditing.lineSpacing(doc, value), out)
+            return PdfDocumentReader.open(out).pages().size
+        }
+        val single = pages(1f)
+        assertTrue(single > 0)
+        assertTrue(pages(3f) > single)
     }
 }

@@ -1480,6 +1480,13 @@
     <string name="rt_insert_table">Tableau</string>
     <string name="rt_italic">Italique</string>
     <string name="rt_less">Moins d’outils</string>
+    <string name="rt_line_single">Simple</string>
+    <string name="rt_line_double">Double</string>
+    <string name="rt_line_mixed">Mixte</string>
+    <string name="rt_line_default">Par défaut</string>
+    <string name="rt_line_all">Document entier</string>
+    <string name="rt_line_custom">Personnalisé (0,5–10, deux décimales maximum)</string>
+    <string name="rt_line_apply">Appliquer</string>
     <string name="rt_line_spacing">Interligne</string>
     <string name="rt_more">Plus de mise en forme</string>
     <string name="rt_no_focus">Touchez le texte, puis choisissez une mise en forme.</string>

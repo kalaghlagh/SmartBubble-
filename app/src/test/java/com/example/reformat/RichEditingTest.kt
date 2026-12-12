@@ -134,4 +134,64 @@ class RichEditingTest {
         assertEquals(doc, back.doc)
         assertEquals("tpl", back.templateId)
     }
+
+    @Test
+    fun customSpacing_localizedAndBounded() {
+        listOf("1.37", "1,37", "١٫٣٧").forEach { assertEquals(1.37f, RichEditing.parseLine(it)) }
+        listOf("", "0", "-1", "0.49", "10.1", "NaN", "Infinity", "1e2", "1.123").forEach {
+            assertNull(RichEditing.parseLine(it))
+        }
+    }
+
+    @Test
+    fun spacing_scopeHistoryAndTemplatePrecedence() {
+        val imported = ParaFormat(lineSpacing = 1.15f, importedLine = true, beforePt = 6, afterPt = 8)
+        val first = p(RichRun("طلب A", bold), fmt = imported)
+        val t = item(first, RichText.para("Français"), RichText.para("English"))
+        val end = RichEditing.starts(t)[2]
+        assertTrue(RichEditing.selection(t, end, 0).mixedLine)
+        val changed = RichEditing.formatParas(t, end, 0) { it.copy(lineSpacing = 2f, importedLine = false) }
+        assertFalse(RichEditing.selection(changed, 0, end).mixedLine)
+        assertTrue(changed.paras.last() === t.paras.last())
+        assertEquals(first.copy(fmt = imported.copy(lineSpacing = 2f, importedLine = false)), changed.paras.first())
+        val table = DocItem.Table(listOf(listOf("A")))
+        val doc = RichDoc(listOf(changed, table, item(first)))
+        val template = RichEditing.lineSpacing(doc, 3f, defaultsOnly = true)
+        assertEquals(listOf(2f, 2f, 3f, 3f), template.paragraphs.map { it.fmt.lineSpacing })
+        val history = RichHistory()
+        history.record(doc, null, 1)
+        val all = RichEditing.lineSpacing(doc, 1.37f)
+        assertTrue(all.paragraphs.all { it.fmt.lineSpacing == 1.37f })
+        assertTrue(all.items[1] === table)
+        assertEquals(doc, history.undo(all))
+        assertEquals(all, history.redo(doc))
+        assertEquals(doc, RichText.decode(RichText.encode(doc)))
+    }
+
+    @Test
+    fun everyPresetAndCustom_roundTripsInWordWithoutChangingParagraphGaps() {
+        assertEquals(listOf(1f, 1.15f, 1.5f, 2f, 2.5f, 3f), RichEditing.linePresets)
+        val source = java.io.File.createTempFile("source", ".docx")
+        val out = java.io.File.createTempFile("result", ".docx")
+        try {
+            java.util.zip.ZipOutputStream(source.outputStream()).use {
+                it.putNextEntry(java.util.zip.ZipEntry("word/document.xml"))
+                it.write("""<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:spacing w:before="120" w:after="80"/></w:pPr><w:r><w:t>Test</w:t></w:r></w:p></w:body></w:document>""".toByteArray())
+            }
+            val base = RichDocx.read(source)
+            for (value in RichEditing.linePresets + 1.37f) {
+                RichDocx.writeKeepSource(source, out, base, RichEditing.lineSpacing(base.doc, value))
+                val xml = java.util.zip.ZipFile(out).use { it.getInputStream(it.getEntry("word/document.xml")).reader().readText() }
+                assertTrue(xml.contains("w:lineRule=\"auto\""))
+                assertTrue(xml.contains("w:line=\"${Math.round(value * 240)}\""))
+                val fmt = RichDocx.read(out).doc.paragraphs.single().fmt
+                assertEquals(value, fmt.lineSpacing)
+                assertEquals(6, fmt.beforePt)
+                assertEquals(4, fmt.afterPt)
+            }
+        } finally {
+            source.delete()
+            out.delete()
+        }
+    }
 }

@@ -55,7 +55,9 @@ data class ParaFormat(
     /** Line spacing as a multiple of single spacing (null: not set). */
     val lineSpacing: Float? = null,
     val beforePt: Int? = null,
-    val afterPt: Int? = null
+    val afterPt: Int? = null,
+    // Imported multiples yield to a Library profile. Legacy workspace values remain explicit.
+    val importedLine: Boolean = false
 )
 
 data class RichRun(val text: String, val fmt: CharFormat = CharFormat())
@@ -236,6 +238,7 @@ object RichText {
         put("r", p.runs.map { mapOf("t" to it.text, "f" to encodeChar(it.fmt)) })
         val f = p.fmt
         put("st", f.style.name); put("al", f.align.name); put("d", f.dir.name); put("l", f.list.name); put("lv", f.level)
+        if (f.importedLine) put("importedLine", true)
         f.lineSpacing?.let { put("ls", it.toDouble()) }
         f.beforePt?.let { put("bf", it) }
         f.afterPt?.let { put("af", it) }
@@ -249,6 +252,7 @@ object RichText {
         fmt = ParaFormat(
             style = enumOr(m["st"], ParaStyle.NORMAL), align = enumOr(m["al"], ParaAlign.NONE), dir = enumOr(m["d"], ParaDir.AUTO),
             list = enumOr(m["l"], ListKind.NONE), level = (m["lv"] as? Number)?.toInt() ?: 0, lineSpacing = (m["ls"] as? Number)?.toFloat(),
+            importedLine = m["importedLine"] == true,
             beforePt = (m["bf"] as? Number)?.toInt(), afterPt = (m["af"] as? Number)?.toInt()
         ),
         origin = (m["o"] as? Number)?.toInt(), block = (m["k"] as? Number)?.toInt(), uncertain = m["u"] == true
