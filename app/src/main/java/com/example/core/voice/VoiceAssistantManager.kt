@@ -91,7 +91,7 @@ class VoiceAssistantManager(
     /** Opens the microphone and recognizes speech in [languageTag] (BCP-47, e.g. "ar-SA"). */
     fun startListening(languageTag: String) {
         stopSpeaking()
-        if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
+        if (android.os.Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext)) {
             _state.value = VoiceState.IDLE
             listener.onVoiceError(VoiceError.RECOGNITION_UNAVAILABLE)
             return
@@ -100,7 +100,7 @@ class VoiceAssistantManager(
         _partialText.value = ""
         _inputLevel.value = 0f
         try {
-            val recognizer = SpeechRecognizer.createSpeechRecognizer(appContext)
+            val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext)
             recognizer.setRecognitionListener(this)
             speechRecognizer = recognizer
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -282,7 +282,7 @@ class VoiceAssistantManager(
             }
             result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
         }
-        if (!languageSet) return failSpeech(VoiceError.TTS_LANGUAGE_UNAVAILABLE)
+        if (!languageSet || engine.voice?.isNetworkConnectionRequired != false) return failSpeech(VoiceError.TTS_LANGUAGE_UNAVAILABLE)
         if (!requestAudioFocus()) return failSpeech(VoiceError.TTS_FAILED)
         enqueueFrom(speech)
     }

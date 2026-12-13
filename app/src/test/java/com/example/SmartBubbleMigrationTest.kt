@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.academic.*
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
@@ -547,5 +548,52 @@ class SmartBubbleMigrationTest {
             }
             assertEquals(99, it.version)
         }
+    }
+    @Test fun upgrade8PreservesFilesAndInvalidatesOnlyDependentWork() = runBlocking {
+        val schema = java.io.File("schemas/com.example.data.db.SmartBubbleDatabase/8.json")
+        val entities = org.json.JSONObject(schema.readText()).getJSONObject("database").getJSONArray("entities")
+        val ddl = buildList {
+            for (i in 0 until entities.length()) {
+                val entity = entities.getJSONObject(i)
+                fun sql(obj: org.json.JSONObject) = obj.getString("createSql")
+                    .replace("$" + "{TABLE_NAME}", entity.getString("tableName"))
+                add(sql(entity))
+                val indices = entity.optJSONArray("indices") ?: continue
+                for (j in 0 until indices.length()) add(sql(indices.getJSONObject(j)))
+            }
+        }
+        createRawDatabase(8, *ddl.toTypedArray()) {
+            insertDocument(it, "d", "Physics", "/original")
+            insertDocument(it, "x", "History", "/other")
+        }
+        val db = openProduction()
+        val dao = db.academicDao()
+        val file = db.documentDao().getDocumentById("d")!!
+        assertEquals("Physics", file.title)
+        for ((id, doc) in listOf("a" to "d", "b" to "d", "c" to "x")) {
+            dao.create(Subject(id, id))
+            val item = Membership(id, doc)
+            dao.attach(item)
+            dao.replace(item, "1", listOf(Fact(0, id, id, doc, "1", "1", "Energy is work",
+                "en", "Energy", "DEFINITION", "work", 0.9)))
+            dao.save(com.example.academic.Record(id, id, "LESSON", "Energy"))
+            dao.link(listOf(Dependency(id, id)))
+            assertEquals(id, dao.search(id, "energy").single().key)
+        }
+        dao.detach(dao.membership("a", "d")!!)
+        assertTrue(dao.records("a").first().isEmpty())
+        assertEquals(1, dao.records("b").first().size)
+        db.documentDao().updateDocument(file.copy(title = "Mechanics"))
+        assertEquals(1, dao.search("b", "energy").size)
+        db.documentDao().updateDocument(file.copy(textContent = "Changed"))
+        assertTrue(dao.search("b", "energy").isEmpty())
+        assertTrue(dao.records("b").first().isEmpty())
+        assertEquals("", dao.membership("b", "d")!!.version)
+        db.documentDao().deleteDocument(file)
+        assertTrue(dao.documents("b").first().isEmpty())
+        assertEquals(1, dao.search("c", "energy").size)
+        dao.remove(Subject("c", "c"))
+        assertTrue(dao.search("c", "energy").isEmpty())
+        assertNotNull(db.documentDao().getDocumentById("x"))
     }
 }

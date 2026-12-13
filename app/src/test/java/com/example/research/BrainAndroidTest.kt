@@ -23,7 +23,7 @@ class BrainAndroidTest {
         for (i in listOf(1,2,0)) {
             ui.onNodeWithTag("research_tab_$i").performClick().assertIsSelected()
         }
-        ui.onNodeWithTag("research_rb_request").performScrollTo().performTextInput("بحث Study")
+        ui.onNodeWithTag("research_rb_request").assertIsDisplayed().performTextInput("بحث Study")
         ui.onNodeWithTag("research_rb_request").assertTextContains("بحث Study")
     }
 
@@ -50,8 +50,56 @@ class BrainAndroidTest {
             Assert.assertEquals("Étude",b.current!!.selection)
             Assert.assertNull(b.plan)
         }
-        ui.onNode(hasScrollToIndexAction() and hasAnyAncestor(hasTestTag("research_workspace")))
-            .performScrollToNode(hasTestTag("research_send"))
-        ui.onNodeWithTag("research_send").performScrollTo().assertIsNotEnabled()
+        // The composer is now pinned outside the list, including after selecting an excerpt.
+        ui.onNodeWithTag("research_send").assertIsDisplayed().assertIsNotEnabled()
+    }
+
+    private fun preview(name: String) {
+        ui.waitForIdle()
+        ui.activityRule.scenario.onActivity { activity ->
+            val view = activity.window.decorView
+            val bitmap = android.graphics.Bitmap.createBitmap(view.width,view.height,android.graphics.Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(bitmap))
+            val dir = java.io.File("build/thesis-screenshots").apply { mkdirs() }
+            java.io.File(dir,"research-$name.png").outputStream().use {
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)
+            }
+            bitmap.recycle()
+        }
+    }
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test @Config(qualifiers = "en-w360dp-h720dp-xhdpi",fontScale = 1.3f)
+    fun secondaryControlsAndProviderSettingsPreserveSession() {
+        val vm = androidx.lifecycle.ViewModelProvider(ui.activity)[com.example.ui.SmartBubbleViewModel::class.java]
+        ui.onNodeWithTag("nav_thesis").performClick().assertIsSelected()
+        ui.onNodeWithTag("nav_chat").assertIsNotSelected()
+        ui.onNodeWithTag("research_open").performScrollTo().performClick()
+        ui.waitUntil(10000) { ui.onAllNodes(hasTestTag("research_new") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithTag("research_new").performClick()
+        ui.onNodeWithTag("research_rb_search").assertDoesNotExist()
+        ui.onNodeWithTag("research_rb_topic").assertDoesNotExist()
+        ui.onNodeWithTag("research_attach").assertIsDisplayed()
+        preview("chat")
+        ui.onNodeWithTag("research_rb_request").performTextInput("Study")
+        ui.onNodeWithTag("research_providers").performScrollTo().performClick()
+        ui.onNodeWithTag("ai_routing_header").assertIsDisplayed()
+        ui.onNodeWithTag("settings_back_button").performClick()
+        ui.onNodeWithTag("research_rb_request").assertTextContains("Study")
+        ui.onNodeWithTag("research_tab_1").performClick()
+        ui.onNodeWithTag("research_rb_search").assertIsDisplayed()
+        ui.onNodeWithTag("research_rb_author").assertDoesNotExist()
+        preview("sources")
+        ui.onNodeWithTag("research_filters").performClick()
+        ui.onNodeWithTag("research_rb_author").assertExists()
+        ui.runOnIdle {
+            vm.research.edit(vm.research.current!!.copy(outline = listOf(Branch("Parent",0),Branch("Child",1))))
+        }
+        ui.onNodeWithTag("research_tab_2").performClick()
+        preview("outline")
+        ui.onNodeWithTag("research_fold_0").performScrollTo().performClick()
+        ui.onNodeWithText("Child").assertDoesNotExist()
+        ui.onNodeWithTag("research_fold_0").performClick()
+        ui.onNodeWithText("Child").performScrollTo().assertIsDisplayed()
     }
 }

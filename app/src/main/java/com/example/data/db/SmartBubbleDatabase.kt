@@ -1,6 +1,7 @@
 package com.example.data.db
 
 import android.content.Context
+import com.example.academic.*
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -18,6 +19,8 @@ import com.example.data.model.ThesisSectionEntity
 
 @Database(
     entities = [
+        Subject::class, Membership::class, Fact::class, SearchEntry::class,
+        Exposure::class, com.example.academic.Record::class, Dependency::class,
         DocumentEntity::class,
         TemplateEntity::class,
         ProviderEntity::class,
@@ -33,12 +36,13 @@ import com.example.data.model.ThesisSectionEntity
         com.example.data.model.TemplateFavoriteEntity::class,
         com.example.data.model.AgentTaskEntity::class
     ],
-    version = 8,
+    version = 9,
     // Schema JSON is exported to app/schemas (see `ksp { room.schemaLocation }` in
     // app/build.gradle.kts) and must be committed so future migrations can be verified.
     exportSchema = true
 )
 abstract class SmartBubbleDatabase : RoomDatabase() {
+    abstract fun academicDao(): AcademicDao
     abstract fun documentDao(): DocumentDao
     abstract fun templateDao(): TemplateDao
     abstract fun providerDao(): ProviderDao
@@ -72,7 +76,21 @@ abstract class SmartBubbleDatabase : RoomDatabase() {
                 context.applicationContext,
                 SmartBubbleDatabase::class.java,
                 name
-            ).addMigrations(*SmartBubbleMigrations.ALL).build()
+            ).addMigrations(*SmartBubbleMigrations.ALL)
+                .addCallback(object : Callback() {
+                    override fun onOpen(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        // A generated record can depend on more than one source.
+                        db.execSQL("""CREATE TRIGGER IF NOT EXISTS expire_generated BEFORE DELETE ON facts
+                            BEGIN DELETE FROM academic_records WHERE id IN
+                            (SELECT recordId FROM record_sources WHERE factKey=OLD.key); END""")
+                        db.execSQL("""CREATE TRIGGER IF NOT EXISTS changed_content
+                            AFTER UPDATE OF filePath, fileSize, textContent, contentJson ON documents
+                            WHEN OLD.filePath != NEW.filePath OR OLD.fileSize != NEW.fileSize
+                            OR OLD.textContent != NEW.textContent OR OLD.contentJson IS NOT NEW.contentJson
+                            BEGIN DELETE FROM facts WHERE documentId=OLD.id;
+                            UPDATE subject_documents SET version='' WHERE documentId=OLD.id; END""")
+                    }
+                }).build()
         }
     }
 }

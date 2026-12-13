@@ -154,109 +154,114 @@ fun ReformatWorkspace(
     val selected = templates.firstOrNull { it.id == state.templateId }
     val spacing = remember(selected) { selected?.templateSpacing() }
     val headerItems = 3
-    Column(modifier.fillMaxSize().background(colors.background).imePadding().testTag("reformat_screen")) {
-        Surface(color = colors.surface, tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.EditNote, contentDescription = null, tint = colors.primary)
-                Spacer(Modifier.width(10.dp))
-                Text(stringResource(R.string.reformat_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })
-                if (state.busy) CircularProgressIndicator(Modifier.size(22.dp).testTag("reformat_busy"), strokeWidth = 2.dp)
-            }
-        }
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth().testTag("reformat_list"),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            item(key = "import") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (state.source == null) Text(stringResource(R.string.reformat_intro), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(onClick = onInsertFile, enabled = !state.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("reformat_insert_file")) {
-                            Icon(Icons.Default.NoteAdd, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.reformat_insert_file))
-                        }
-                        FilledTonalButton(onClick = onImage, enabled = !state.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("reformat_image")) {
-                            Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.reformat_image))
-                        }
-                    }
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize().background(colors.background).imePadding().testTag("reformat_screen")) {
+        val compact = maxHeight < 400.dp
+        val panelHeight = (maxHeight - (if (compact) 212.dp else 310.dp)).coerceIn(48.dp, 240.dp)
+        Column(Modifier.fillMaxSize()) {
+            if (!compact) Surface(color = colors.surface, tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.EditNote, contentDescription = null, tint = colors.primary)
+                    Spacer(Modifier.width(10.dp))
+                    Text(stringResource(R.string.reformat_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })
+                    if (state.busy) CircularProgressIndicator(Modifier.size(22.dp).testTag("reformat_busy"), strokeWidth = 2.dp)
                 }
             }
-            state.source?.let { src ->
-                item(key = "source") { SourceCard(state, onRemoveSource, onReset) }
-                item(key = "formatting") {
-                    val keep = SelectOption("keep", stringResource(R.string.reformat_keep_source), stringResource(R.string.reformat_keep_source_desc), Icons.Default.Verified)
-                    val options = templates.map { t -> SelectOption(t.id, t.name, t.fileType.uppercase(), Icons.Default.Palette) }
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(stringResource(R.string.reformat_formatting), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                        InlineSelect(
-                            triggerLabel = selected?.name ?: stringResource(R.string.reformat_keep_source),
-                            triggerIcon = if (selected == null) Icons.Default.Verified else Icons.Default.Palette,
-                            groups = listOf(
-                                SelectGroup(null, listOf(keep)),
-                                SelectGroup(stringResource(R.string.reformat_library_templates), options)
-                            ),
-                            selectedKey = state.templateId ?: "keep",
-                            onSelect = { key -> onFormatting(key.takeIf { it != "keep" }) },
-                            testTag = "reformat_formatting",
-                            optionTag = { "reformat_format_$it" },
-                            enabled = !state.busy
-                        )
-                        if (templates.isEmpty()) Text(stringResource(R.string.reformat_no_templates), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                        val note = when {
-                            selected != null -> stringResource(R.string.reformat_template_note, ReformatCore.mapping(state.doc).let { "${it.headings}/${it.paragraphs}/${it.tables}" })
-                            src.kind == SourceKind.DOCX -> stringResource(R.string.reformat_keep_docx_note)
-                            else -> stringResource(R.string.reformat_reconstruct_note)
-                        }
-                        Text(note, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.testTag("reformat_formatting_note"))
-                    }
-                }
-                itemsIndexed(state.doc.items, key = { i, it -> "i$i-" + it.javaClass.simpleName }) { i, it ->
-                    when (it) {
-                        is DocItem.Text -> {
-                            val shown = remember(it, spacing) {
-                                if (spacing == null) it else RichEditing.lineSpacing(it, spacing, defaultsOnly = true)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth().testTag("reformat_list"),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item(key = "import") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (state.source == null) Text(stringResource(R.string.reformat_intro), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(onClick = onInsertFile, enabled = !state.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("reformat_insert_file")) {
+                                Icon(Icons.Default.NoteAdd, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.reformat_insert_file))
                             }
-                            RichTextItem(i, shown, holder, editor, enabled = !state.busy)
+                            FilledTonalButton(onClick = onImage, enabled = !state.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("reformat_image")) {
+                                Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.reformat_image))
+                            }
                         }
-                        is DocItem.Table -> RichTableItem(i, it, editor, enabled = !state.busy, sourceWordTable = !it.editable, removable = it.block == null)
-                        is DocItem.Break -> RichBreakItem(i, it, editor, enabled = !state.busy)
+                    }
+                }
+                state.source?.let { src ->
+                    item(key = "source") { SourceCard(state, onRemoveSource, onReset) }
+                    item(key = "formatting") {
+                        val keep = SelectOption("keep", stringResource(R.string.reformat_keep_source), stringResource(R.string.reformat_keep_source_desc), Icons.Default.Verified)
+                        val options = templates.map { t -> SelectOption(t.id, t.name, t.fileType.uppercase(), Icons.Default.Palette) }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(stringResource(R.string.reformat_formatting), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            InlineSelect(
+                                triggerLabel = selected?.name ?: stringResource(R.string.reformat_keep_source),
+                                triggerIcon = if (selected == null) Icons.Default.Verified else Icons.Default.Palette,
+                                groups = listOf(
+                                    SelectGroup(null, listOf(keep)),
+                                    SelectGroup(stringResource(R.string.reformat_library_templates), options)
+                                ),
+                                selectedKey = state.templateId ?: "keep",
+                                onSelect = { key -> onFormatting(key.takeIf { it != "keep" }) },
+                                testTag = "reformat_formatting",
+                                optionTag = { "reformat_format_$it" },
+                                enabled = !state.busy
+                            )
+                            if (templates.isEmpty()) Text(stringResource(R.string.reformat_no_templates), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            val note = when {
+                                selected != null -> stringResource(R.string.reformat_template_note, ReformatCore.mapping(state.doc).let { "${it.headings}/${it.paragraphs}/${it.tables}" })
+                                src.kind == SourceKind.DOCX -> stringResource(R.string.reformat_keep_docx_note)
+                                else -> stringResource(R.string.reformat_reconstruct_note)
+                            }
+                            Text(note, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.testTag("reformat_formatting_note"))
+                        }
+                    }
+                    itemsIndexed(state.doc.items, key = { i, it -> "i$i-" + it.javaClass.simpleName }) { i, it ->
+                        when (it) {
+                            is DocItem.Text -> {
+                                val shown = remember(it, spacing) {
+                                    if (spacing == null) it else RichEditing.lineSpacing(it, spacing, defaultsOnly = true)
+                                }
+                                RichTextItem(i, shown, holder, editor, enabled = !state.busy)
+                            }
+                            is DocItem.Table -> RichTableItem(i, it, editor, enabled = !state.busy, sourceWordTable = !it.editable, removable = it.block == null)
+                            is DocItem.Break -> RichBreakItem(i, it, editor, enabled = !state.busy)
+                        }
                     }
                 }
             }
-        }
-        if (state.source != null) {
-            RichToolbar(
-                doc = state.doc, templateSpacing = spacing, holder = holder, editor = editor, canUndo = state.canUndo, canRedo = state.canRedo, enabled = !state.busy,
-                onFind = { q ->
-                    val hit = findNext(state.doc, holder, q)
-                    if (hit != null) {
-                        holder.selections[hit.first] = hit.second
-                        holder.focused = hit.first
-                        scope.launch {
-                            listState.animateScrollToItem(headerItems + hit.first)
-                            runCatching { holder.requester(hit.first).requestFocus() }
+            if (state.source != null) {
+                RichToolbar(
+                    panelHeight = panelHeight,
+                    doc = state.doc, templateSpacing = spacing, holder = holder, editor = editor, canUndo = state.canUndo, canRedo = state.canRedo, enabled = !state.busy,
+                    onFind = { q ->
+                        val hit = findNext(state.doc, holder, q)
+                        if (hit != null) {
+                            holder.selections[hit.first] = hit.second
+                            holder.focused = hit.first
+                            scope.launch {
+                                listState.animateScrollToItem(headerItems + hit.first)
+                                runCatching { holder.requester(hit.first).requestFocus() }
+                            }
                         }
+                        hit != null
                     }
-                    hit != null
-                }
-            )
-            // While the keyboard is open the editor keeps the room: Create comes back when it closes.
-            // The keyboard's height is read, not WindowInsets.isImeVisible: that one is true until
-            // the window first reports its insets, which would hide Create on a fresh screen.
-            val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-            if (!imeOpen) Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(if (state.hasEdits) R.string.reformat_unsaved_edits else R.string.reformat_no_edits),
-                        style = MaterialTheme.typography.bodySmall, color = if (state.hasEdits) colors.primary else colors.onSurfaceVariant,
-                        modifier = Modifier.weight(1f).testTag("reformat_edit_state")
-                    )
-                    Button(onClick = { askFormat = true }, enabled = !state.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("reformat_create")) {
-                        Text(stringResource(R.string.reformat_create))
+                )
+                // While the keyboard is open the editor keeps the room: Create comes back when it closes.
+                // The keyboard's height is read, not WindowInsets.isImeVisible: that one is true until
+                // the window first reports its insets, which would hide Create on a fresh screen.
+                val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                if (!imeOpen) Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(if (state.hasEdits) R.string.reformat_unsaved_edits else R.string.reformat_no_edits),
+                            style = MaterialTheme.typography.bodySmall, color = if (state.hasEdits) colors.primary else colors.onSurfaceVariant,
+                            modifier = Modifier.weight(1f).testTag("reformat_edit_state")
+                        )
+                        Button(onClick = { askFormat = true }, enabled = !state.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("reformat_create")) {
+                            Text(stringResource(R.string.reformat_create))
+                        }
                     }
                 }
             }

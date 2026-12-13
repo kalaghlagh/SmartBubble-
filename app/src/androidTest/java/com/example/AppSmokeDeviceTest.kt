@@ -183,13 +183,17 @@ class AppSmokeDeviceTest {
         val docx = DocxEngine().generateDocx(WordDocumentModel(title = "Device Word template"), File(dir, "device-template.docx"))
         val pptx = PptxEngine().generatePptx(PresentationModel("Device slides", "Sub", slides = listOf(SlideModel("Slide one", bulletPoints = listOf("Point")))), File(dir, "device-template.pptx"))
         val xlsx = XlsxEngine().generateXlsx(SpreadsheetModel("Device book", listOf(SheetModel("Data", listOf("A", "B"), listOf(listOf("x", 1))))), File(dir, "device-template.xlsx"))
-        val before = runBlocking { vm.allTemplates.first().size }
+        // Read Room directly. The lazy UI StateFlow initially returns an empty list,
+        // and startup seeding can add unrelated templates during this test.
+        val before = runBlocking { vm.libraryTemplates.observe().first() }.map { it.id }.toSet()
         for (f in listOf(docx, pptx, xlsx)) {
             val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", f)
             vm.importTemplateFromUri(uri, f.nameWithoutExtension, f.name)
         }
-        await("three templates imported", 30_000) { runBlocking { vm.allTemplates.first().size } >= before + 3 }
-        val imported = runBlocking { vm.allTemplates.first() }.filter { it.name.startsWith("device-template") }
+        await("three templates imported", 30_000) { runBlocking { vm.libraryTemplates.observe().first() }.count {
+            it.id !in before && it.name.startsWith("device-template")
+        } >= 3 }
+        val imported = runBlocking { vm.libraryTemplates.observe().first() }.filter { it.id !in before && it.name.startsWith("device-template") }
         assertEquals(setOf("DOCX", "PPTX", "XLSX"), imported.map { it.fileType.uppercase() }.toSet())
         openLibraryTemplates()
         shot("templates-library")
@@ -385,10 +389,10 @@ class AppSmokeDeviceTest {
         val logo = png(200, 100, green, File(dir, "logo.png"))
 
         // 1. Imported through the real import path: the formatting is read from the Word file.
-        val before = runBlocking { vm.allTemplates.first() }.map { it.id }.toSet()
+        val before = runBlocking { vm.libraryTemplates.observe().first() }.map { it.id }.toSet()
         vm.importTemplateFromUri(FileProvider.getUriForFile(context, context.packageName + ".fileprovider", template), "University template", template.name)
-        await("template imported", 30_000) { runBlocking { vm.allTemplates.first() }.any { it.id !in before && it.fileType == "DOCX" } }
-        val entity = runBlocking { vm.allTemplates.first() }.first { it.id !in before && it.fileType == "DOCX" }
+        await("template imported", 30_000) { runBlocking { vm.libraryTemplates.observe().first() }.any { it.id !in before && it.name.startsWith("University template") && it.fileType == "DOCX" } }
+        val entity = runBlocking { vm.libraryTemplates.observe().first() }.first { it.id !in before && it.name.startsWith("University template") && it.fileType == "DOCX" }
         val profile = com.example.template.domain.TemplateProfile.fromJson(entity.profileJson)
         assertEquals("DOCX", profile.layoutSource)
         assertEquals("UNIVERSITY HEADER TEST", profile.headerText)

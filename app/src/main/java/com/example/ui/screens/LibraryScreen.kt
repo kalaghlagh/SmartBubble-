@@ -40,20 +40,34 @@ import java.util.*
 @Composable
 fun LibraryHome(viewModel: SmartBubbleViewModel, modifier: Modifier = Modifier) {
     val templatesTab by viewModel.libraryShowsTemplates.collectAsState()
+    var subjects by rememberSaveable { mutableStateOf(false) }
+    val requested by viewModel.openSubjectLibrary.collectAsState()
+    LaunchedEffect(requested) {
+        if (requested) {
+            subjects = true
+            viewModel.openSubjectLibrary.value = false
+        }
+    }
+    val current = if (subjects) 2 else if (templatesTab) 1 else 0
+    LibraryOcr(viewModel)
     Column(modifier.fillMaxSize()) {
-        androidx.compose.material3.TabRow(selectedTabIndex = if (templatesTab) 1 else 0, modifier = Modifier.testTag("library_tabs")) {
+        androidx.compose.material3.TabRow(selectedTabIndex = current, modifier = Modifier.testTag("library_tabs")) {
             androidx.compose.material3.Tab(
-                selected = !templatesTab, onClick = { viewModel.showLibraryTemplates(false) },
+                selected = current == 0, onClick = { subjects = false; viewModel.showLibraryTemplates(false) },
                 text = { Text(stringResource(R.string.library_tab_documents), maxLines = 2) },
                 modifier = Modifier.heightIn(min = 48.dp).testTag("library_tab_documents")
             )
             androidx.compose.material3.Tab(
-                selected = templatesTab, onClick = { viewModel.showLibraryTemplates(true) },
+                selected = current == 1, onClick = { subjects = false; viewModel.showLibraryTemplates(true) },
                 text = { Text(stringResource(R.string.library_tab_templates), maxLines = 2) },
                 modifier = Modifier.heightIn(min = 48.dp).testTag("library_tab_templates")
             )
+            Tab(selected = subjects, onClick = { subjects = true },
+                text = { Text(stringResource(R.string.ac_subjects)) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("library_tab_subjects"))
         }
-        if (templatesTab) TemplatesScreen(viewModel = viewModel, modifier = Modifier.weight(1f), inLibrary = true)
+        if (subjects) com.example.academic.Subjects(viewModel)
+        else if (templatesTab) TemplatesScreen(viewModel = viewModel, modifier = Modifier.weight(1f), inLibrary = true)
         else LibraryScreen(viewModel = viewModel, modifier = Modifier.weight(1f))
     }
 }
@@ -556,4 +570,24 @@ fun LibraryCategoryRow(
         rowDescription = stringResource(R.string.library_categories),
         modifier = modifier
     )
+}
+
+@Composable
+private fun LibraryOcr(vm: SmartBubbleViewModel) {
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments(), vm::processScannedPages)
+    if (vm.isScanning.collectAsState().value) {
+        AlertDialog(onDismissRequest = {}, confirmButton = { CircularProgressIndicator() },
+            text = { Text(vm.scanProgress.collectAsState().value.orEmpty()) })
+    }
+    vm.scannedReviewState.collectAsState().value?.let {
+        com.example.ui.components.OcrReviewDialog(
+            it, vm.allTemplates.collectAsState().value, vm::updateScannedDocumentTitle, vm::updateScannedPageText,
+            vm::setActiveScanPageIndex, vm::removeScannedPage, { picker.launch(arrayOf("image/*")) },
+            vm::setSelectedScanTemplate, vm::generateDocxFromScannedDocument, vm::dismissScanReview,
+            vm.ocrLanguage.collectAsState().value, vm::changeOcrLanguage,
+            if (vm.intelligenceMode.collectAsState().value == com.example.academic.IntelligenceMode.OFFLINE) ""
+            else vm.defaultProvider.collectAsState().value,
+            vm::enhanceScannedTextWithAi, onRetryPage = vm::retryScannedPage)
+    }
 }

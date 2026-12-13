@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import androidx.compose.ui.graphics.toArgb
 import android.graphics.drawable.AdaptiveIconDrawable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
@@ -13,6 +14,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -153,6 +155,9 @@ class ResponsiveUiTest {
         // Side by side, no overlap.
         for (i in 1 until items.size) assertTrue(items[i].left >= items[i - 1].right - 0.5f)
         compose.onNodeWithTag("nav_settings").assertIsSelected()
+        for (tag in listOf("nav_chat","nav_library","nav_thesis","nav_reformat")) {
+            compose.onNodeWithTag(tag).assertIsNotSelected()
+        }
     }
 
     // ------------------------------------------------------------------ Progress and cancellation strings
@@ -201,8 +206,33 @@ class ResponsiveUiTest {
 
     @Test
     @Config(sdk = [25], qualifiers = "xxhdpi")
-    fun launcherIcon_legacyBitmapBeforeAndroid8() {
+    fun launcherIcon_legacyVectorBeforeAndroid8() {
         val icon = ResourcesCompat.getDrawable(context.resources, R.mipmap.ic_launcher, null)!!
         assertTrue(abs(icon.intrinsicWidth - 144) <= 1)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun legacyVectorsRenderAtEveryDensityWithClearCorners() {
+        for (id in listOf(R.mipmap.ic_launcher, R.mipmap.ic_launcher_round)) {
+            for (size in listOf(48, 72, 96, 144, 192)) {
+                val icon = context.resources.getDrawable(id, null)
+                val image = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+                icon.setBounds(0, 0, size, size)
+                icon.draw(android.graphics.Canvas(image))
+                assertEquals(0, image.getPixel(0, 0) ushr 24)
+                assertEquals(255, image.getPixel(size / 2, size / 2) ushr 24)
+            }
+        }
+    }
+
+    @Test
+    fun midnightIndigoContrast() {
+        for (scheme in listOf(com.example.ui.theme.DarkColorScheme,com.example.ui.theme.LightColorScheme)) {
+            for ((fg,bg) in listOf(scheme.onPrimary to scheme.primary,scheme.onSurface to scheme.surface,
+                scheme.onPrimaryContainer to scheme.primaryContainer,scheme.onSurfaceVariant to scheme.surfaceContainerHigh)) {
+                assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(fg.toArgb(),bg.toArgb()) >= 4.5)
+            }
+        }
     }
 }

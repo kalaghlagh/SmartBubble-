@@ -49,6 +49,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 env:
   # Alias of the signing key inside the keystore (not a secret). Fixed here on purpose: no
@@ -68,6 +69,17 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v4
+
+      - name: Compare against the previous failed device suite on this branch
+        if: ${{ inputs.run_tests == true && github.ref_type == 'branch' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(gh run list --workflow Release-apk.yml --branch "$GITHUB_REF_NAME" --limit 1 --status completed --json databaseId,conclusion --jq '.[0] | select(.conclusion=="failure") | .databaseId') || exit 0
+          if [[ "$previous" =~ ^[0-9]+$ ]]; then
+            gh run download "$previous" --pattern 'device-tests-*' --dir "$RUNNER_TEMP/previous" || exit 0
+            python3 .github/scripts/report-device.py "$RUNNER_TEMP/previous"
+          fi
 
       # AGP 9.1.1 needs JDK 17+. The app itself compiles to Java 11 bytecode.
       - name: Set up JDK 17
@@ -149,7 +161,7 @@ jobs:
                                   shown += trace[i:i + 9]
                           lines.extend("      " + l.rstrip() for l in shown[:600])
           print("\n".join(lines))
-          print(f"TOTAL: {total} tests, {failed} failed, {skipped} skipped")
+          print(f"::notice title=JVM suites::{total} tests, {failed} failed, {skipped} skipped")
 
       - name: Upload unit test reports
         if: ${{ always() && (inputs.run_tests == true || vars.RUN_UNIT_TESTS == 'true') }}
@@ -212,11 +224,12 @@ jobs:
           profile: Nexus 5
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: OUT=device-test-output-android16 TEST_CLASSES=com.example.thesis.PdfViewerDeviceTest,com.example.thesis.PdfExtractionFlowDeviceTest,com.example.AgentFilesDeviceTest bash .github/scripts/device-tests.sh
+          script: OUT=device-test-output-android16 TEST_CLASSES=com.example.thesis.PdfViewerDeviceTest,com.example.thesis.PdfExtractionFlowDeviceTest,com.example.AgentFilesDeviceTest,com.example.AcademicDeviceTest bash .github/scripts/device-tests.sh
 
       - name: Summarize device test results
         if: ${{ always() && (inputs.run_tests == true || vars.RUN_UNIT_TESTS == 'true') }}
         run: |
+          python3 .github/scripts/report-device.py device-test-output device-test-output-android16
           d=device-test-output
           [ -d "$d" ] || { echo "No device test output."; exit 0; }
           echo "== Android"; cat "$d/android-version.txt" || true
@@ -278,6 +291,7 @@ jobs:
           for path in glob.glob("app/build/reports/lint-results-debug.xml") or glob.glob("app/build/**/lint-results*.xml", recursive=True):
               issues = ET.parse(path).getroot().findall("issue")
               print(path, Counter((i.get("severity"), i.get("id")) for i in issues).most_common())
+              print("::notice title=Android lint::" + str(dict(Counter(i.get("severity") for i in issues))))
               for i in issues:
                   if i.get("severity") in ("Error", "Fatal"):
                       loc = i.find("location")
@@ -314,6 +328,8 @@ jobs:
           aapt2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2"
           badging="$("$aapt2" dump badging "$apk" | head -1)"
           echo "$badging"
+          "$(dirname "$aapt2")/apksigner" verify --verbose "$apk"
+          echo "::notice title=Debug APK::$badging bytes=$(stat -c %s "$apk") sha256=$(sha256sum "$apk" | cut -d' ' -f1)"
           version="$(printf '%s' "$badging" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")"
           case "$version" in
             *"+$SHORT_SHA") ;;
@@ -562,7 +578,21 @@ jobs:
           cp "$aab" "$out/SmartBubble-$VERSION_NAME-$VERSION_CODE-$SHORT_SHA.aab"
           ( cd "$out" && sha256sum SmartBubble-* > SHA256SUMS.txt )
           printf 'source_commit=%s\nworkflow_run=%s\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$out/build-info.txt"
+          badging="$("$(dirname "$apksigner")/aapt2" dump badging "$apk" | sed -n '1p')"
+          [[ "$badging" == *"name='com.aistudio.smartbubble.prod'"* && "$badging" == *"versionCode='$VERSION_CODE'"* && "$badging" == *"versionName='$VERSION_NAME'"* ]] || exit 1
+          echo "::notice title=Release APK::$badging bytes=$(stat -c %s "$apk") sha256=$(sha256sum "$apk" | cut -d' ' -f1) certificate=$actual"
+          keytool -printcert -jarfile "$aab" -rfc | openssl x509 -outform DER | sha256sum | grep -q "^$expected "
+          echo "::notice title=Signed AAB::bytes=$(stat -c %s "$aab") sha256=$(sha256sum "$aab" | cut -d' ' -f1) certificate=$expected"
           echo "RELEASE_DIR=$out" >> "$GITHUB_ENV"
+
+      - name: Verify signed bundle identity
+        if: ${{ steps.signing.outputs.configured == 'true' }}
+        run: |
+          aab=app/build/outputs/bundle/release/app-release.aab
+          cache="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1"
+          aapt="$(find "$cache/com.android.tools.build/aapt2-proto" -name 'aapt2-proto-*.jar' | sort -V | tail -1)"
+          protobuf="$(find "$cache/com.google.protobuf/protobuf-java" -name 'protobuf-java-*.jar' | sort -V | tail -1)"
+          java -cp "$aapt:$protobuf" .github/scripts/VerifyBundle.java "$aab" com.aistudio.smartbubble.prod "$VERSION_CODE" "$VERSION_NAME"
 
       - name: Upload signed release artifacts
         if: ${{ steps.signing.outputs.configured == 'true' }}

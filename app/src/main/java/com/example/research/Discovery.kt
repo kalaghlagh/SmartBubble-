@@ -121,7 +121,7 @@ class ApiFailure(val status: Int, val waitSeconds: Long? = null) : IOException()
 
 // Dedicated unauthenticated transport. No request logging, automatic redirects or cookies.
 class AcademicHttp {
-    private val client = OkHttpClient.Builder().callTimeout(25, TimeUnit.SECONDS).followRedirects(false)
+    private val client = OkHttpClient.Builder().addInterceptor(com.example.academic.NetworkBoundary).callTimeout(25, TimeUnit.SECONDS).followRedirects(false)
         .retryOnConnectionFailure(false).build()
     private val lock = Mutex()
     private val next = mutableMapOf<String,Long>()

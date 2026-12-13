@@ -97,7 +97,7 @@ fun SettingsScreen(
                     modifier = Modifier.weight(1f)
                 ) {
                     IconButton(
-                        onClick = { viewModel.setNavTab(com.example.ui.AppNavTab.CHAT) },
+                        onClick = { viewModel.leaveSettings() },
                         modifier = Modifier.testTag("settings_back_button")
                     ) {
                         Icon(
@@ -130,6 +130,7 @@ fun SettingsScreen(
         }
 
         LazyColumn(
+            state = androidx.compose.foundation.lazy.rememberLazyListState(if (viewModel.researchSettings) 1 else 0),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
@@ -194,6 +195,13 @@ fun SettingsScreen(
             }
 
             // Section: Smart Templates (Auto Format, document language and format, defaults)
+            item {
+                var show by remember { mutableStateOf(false) }
+                OutlinedButton(onClick = { show = true },modifier=Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.ac_preferences))
+                }
+                if (show) com.example.academic.AcademicOptions(viewModel) { show = false }
+            }
             item { SmartTemplatesSettingsCard(viewModel) }
 
             // Section: Preferences Card (Language, Theme, About)

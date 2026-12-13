@@ -16,20 +16,25 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-private val DarkColorScheme = darkColorScheme(
-    primary = BubbleCyanLight,
-    onPrimary = Color(0xFF00363C),
-    primaryContainer = BubbleCyan,
-    onPrimaryContainer = Color(0xFF001F23),
-    secondary = BubblePurpleLight,
+internal val DarkColorScheme = darkColorScheme(
+    primary = Indigo,
+    onPrimary = Color(0xFF08051D),
+    primaryContainer = Color(0xFF423676),
+    onPrimaryContainer = Color(0xFFF5F1FF),
+    secondary = Violet,
     onSecondary = Color(0xFF1F0060),
-    secondaryContainer = BubblePurpleContainer,
+    secondaryContainer = Color(0xFF393557),
     onSecondaryContainer = Color(0xFFE7DEFF),
     tertiary = Color(0xFFD3DFFE),
     onTertiary = Color(0xFF253048),
     background = DarkBackground,
     onBackground = DarkOnSurface,
     surface = DarkSurface,
+    surfaceTint = Indigo,
+    surfaceContainerLowest = DarkSurfaceContainerLowest,
+    inverseSurface = LightSurface,
+    inverseOnSurface = LightOnSurface,
+    inversePrimary = Color(0xFF5540AD),
     onSurface = DarkOnSurface,
     surfaceVariant = DarkSurfaceContainerHighest,
     onSurfaceVariant = DarkOnSurfaceVariant,
@@ -43,12 +48,12 @@ private val DarkColorScheme = darkColorScheme(
     onError = Color(0xFF690005)
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFF006972),
+internal val LightColorScheme = lightColorScheme(
+    primary = Color(0xFF5540AD),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFF97F0FF),
-    onPrimaryContainer = Color(0xFF001F23),
-    secondary = BubblePurple,
+    primaryContainer = Color(0xFFE7E1FF),
+    onPrimaryContainer = Color(0xFF251453),
+    secondary = Color(0xFF544589),
     onSecondary = Color.White,
     secondaryContainer = Color(0xFFE7DEFF),
     onSecondaryContainer = Color(0xFF2A0080),
@@ -57,6 +62,11 @@ private val LightColorScheme = lightColorScheme(
     background = LightBackground,
     onBackground = LightOnSurface,
     surface = LightSurface,
+    surfaceTint = Color(0xFF5540AD),
+    surfaceContainerLowest = Color.White,
+    inverseSurface = DarkSurface,
+    inverseOnSurface = DarkOnSurface,
+    inversePrimary = Violet,
     onSurface = LightOnSurface,
     surfaceVariant = LightSurfaceContainer,
     onSurfaceVariant = LightOnSurfaceVariant,
@@ -71,7 +81,7 @@ private val LightColorScheme = lightColorScheme(
 
 @Composable
 fun SmartBubbleTheme(
-    darkTheme: Boolean = true, // Default to stunning dark executive theme matching HTML mockups
+    darkTheme: Boolean = true,
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {

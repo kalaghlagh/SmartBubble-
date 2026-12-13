@@ -1,0 +1,36 @@
+<resources>
+    <string name="study_roles">Étudiant · Enseignant · Chercheur</string>
+    <string name="study_tools">Outils de la matière</string>
+    <string name="study_lecture">Notes de cours</string>
+    <string name="study_studytext">Relire la transcription ou le texte partagé</string>
+    <string name="study_import_audio">Ouvrir un enregistrement</string>
+    <string name="study_record">Enregistrer le son</string>
+    <string name="study_dictate">Dicter localement</string>
+    <string name="study_audio_help">Écoutez le cours au casque. Importez une transcription UTF-8 ou dictez si la reconnaissance locale est disponible. Les fichiers ne sont pas transcrits automatiquement.</string>
+    <string name="study_play">Écouter</string>
+    <string name="study_pause">Pause</string>
+    <string name="study_stop">Arrêter</string>
+    <string name="study_transcript">Importer le texte</string>
+    <string name="study_save_notes">Enregistrer et indexer</string>
+    <string name="study_share">Ouvrir le contenu partagé</string>
+    <string name="study_bubble">Bulle académique</string>
+    <string name="study_bubble_help">Afficher le raccourci de l’Agent comme notification de conversation. L’affichage flottant dépend du système.</string>
+    <string name="study_storage">Stockage local (Mio)</string>
+    <string name="study_index_auto">Indexer les nouveaux fichiers</string>
+    <string name="study_studio">Atelier pédagogique</string>
+    <string name="study_lab">Analyse de données</string>
+    <string name="study_pilot">Parcours guidé</string>
+    <string name="study_goals">Préparer un examen · Étudier · Réviser les cours · Revue de littérature · Plan de recherche · Supports de cours</string>
+    <string name="study_steps">Identifier les notions · Examiner les sources · Vérifier les prérequis · Comparer les sources · Préparer les questions · Revoir les erreurs · Planifier un cours</string>
+    <string name="study_objective">Objectif pédagogique</string>
+    <string name="study_rubric">Barème à valider</string>
+    <string name="study_bank">Ressources enregistrées</string>
+    <string name="study_key">Corrigé</string>
+    <string name="study_draft">Brouillon modifiable</string>
+    <string name="study_export">Exporter</string>
+    <string name="study_data_open">Ouvrir CSV ou XLSX</string>
+    <string name="study_columns">Colonne · seconde colonne</string>
+    <string name="study_metrics">Valides · Manquants · Moyenne · Médiane · Écart type corrigé · Minimum · Maximum · r de Pearson · Paires</string>
+    <string name="study_plots">Histogramme · Fréquence · Nuage de points · Tableau</string>
+    <string name="study_assumptions">Première feuille avec en-tête, 5000 lignes et 60 colonnes maximum. Cellules vides exclues. Pearson sur les paires numériques complètes. La corrélation ne prouve pas la causalité. Graphiques limités à 30 catégories ou 500 points.</string>
+</resources>

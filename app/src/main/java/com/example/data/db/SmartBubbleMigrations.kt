@@ -13,7 +13,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  *  - v4: Thesis Builder tables added
  *  - v5: Thesis Builder section/project columns
  *  - v6: Smart Templates (template classification, defaults, favorites, document content)
- *  - v7: thesis table of contents depth and page numbering options (current schema)
+ *  - v7: thesis table of contents depth and page numbering options
+ *  - v8: agent tasks
+ *  - v9: academic subjects, source graph, search and learning history
  *
  * Rules for future schema changes:
  *  1. Bump the @Database version.
@@ -175,5 +177,28 @@ object SmartBubbleMigrations {
     }
 
     /** Every migration, in order. Always pass this to the database builder. */
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+    val MIGRATION_8_9 = object : Migration(8, 9) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("""CREATE TABLE IF NOT EXISTS `subjects` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `year` TEXT NOT NULL, `semester` TEXT NOT NULL, `archived` INTEGER NOT NULL, PRIMARY KEY(`id`))""")
+            db.execSQL("""CREATE TABLE IF NOT EXISTS `subject_documents` (`subjectId` TEXT NOT NULL, `documentId` TEXT NOT NULL, `chapter` TEXT NOT NULL, `kind` TEXT NOT NULL, `version` TEXT NOT NULL, PRIMARY KEY(`subjectId`, `documentId`), FOREIGN KEY(`subjectId`) REFERENCES `subjects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`documentId`) REFERENCES `documents`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )""")
+            db.execSQL("""CREATE INDEX IF NOT EXISTS `index_subject_documents_documentId` ON `subject_documents` (`documentId`)""")
+            db.execSQL("""CREATE TABLE IF NOT EXISTS `facts` (`rowid` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `key` TEXT NOT NULL, `subjectId` TEXT NOT NULL, `documentId` TEXT NOT NULL, `version` TEXT NOT NULL, `locator` TEXT NOT NULL, `excerpt` TEXT NOT NULL, `language` TEXT NOT NULL, `concept` TEXT NOT NULL, `relation` TEXT NOT NULL, `value` TEXT NOT NULL, `confidence` REAL NOT NULL, `status` TEXT NOT NULL, FOREIGN KEY(`subjectId`, `documentId`) REFERENCES `subject_documents`(`subjectId`, `documentId`) ON UPDATE NO ACTION ON DELETE CASCADE )""")
+            db.execSQL("""CREATE INDEX IF NOT EXISTS `index_facts_subjectId_documentId` ON `facts` (`subjectId`, `documentId`)""")
+            db.execSQL("""CREATE UNIQUE INDEX IF NOT EXISTS `index_facts_key` ON `facts` (`key`)""")
+            db.execSQL("""CREATE VIRTUAL TABLE IF NOT EXISTS `fact_search` USING FTS4(`concept` TEXT NOT NULL, `excerpt` TEXT NOT NULL, `value` TEXT NOT NULL, tokenize=unicode61, content=`facts`)""")
+            db.execSQL("""CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_fact_search_BEFORE_UPDATE BEFORE UPDATE ON `facts` BEGIN DELETE FROM `fact_search` WHERE `docid`=OLD.`rowid`; END""")
+            db.execSQL("""CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_fact_search_BEFORE_DELETE BEFORE DELETE ON `facts` BEGIN DELETE FROM `fact_search` WHERE `docid`=OLD.`rowid`; END""")
+            db.execSQL("""CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_fact_search_AFTER_UPDATE AFTER UPDATE ON `facts` BEGIN INSERT INTO `fact_search`(`docid`, `concept`, `excerpt`, `value`) VALUES (NEW.`rowid`, NEW.`concept`, NEW.`excerpt`, NEW.`value`); END""")
+            db.execSQL("""CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_fact_search_AFTER_INSERT AFTER INSERT ON `facts` BEGIN INSERT INTO `fact_search`(`docid`, `concept`, `excerpt`, `value`) VALUES (NEW.`rowid`, NEW.`concept`, NEW.`excerpt`, NEW.`value`); END""")
+            db.execSQL("""CREATE TABLE IF NOT EXISTS `exposures` (`id` TEXT NOT NULL, `subjectId` TEXT NOT NULL, `factKey` TEXT NOT NULL, `concept` TEXT NOT NULL, `fingerprint` TEXT NOT NULL, `normalized` TEXT NOT NULL, `family` TEXT NOT NULL, `options` TEXT NOT NULL, `seen` INTEGER NOT NULL, `review` INTEGER NOT NULL, `response` TEXT, `grade` REAL, `due` INTEGER, `intervalDays` INTEGER NOT NULL, `ease` REAL NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`factKey`) REFERENCES `facts`(`key`) ON UPDATE NO ACTION ON DELETE CASCADE )""")
+            db.execSQL("""CREATE INDEX IF NOT EXISTS `index_exposures_factKey` ON `exposures` (`factKey`)""")
+            db.execSQL("""CREATE INDEX IF NOT EXISTS `index_exposures_subjectId_seen` ON `exposures` (`subjectId`, `seen`)""")
+            db.execSQL("""CREATE TABLE IF NOT EXISTS `academic_records` (`id` TEXT NOT NULL, `subjectId` TEXT NOT NULL, `kind` TEXT NOT NULL, `body` TEXT NOT NULL, `updated` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`subjectId`) REFERENCES `subjects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )""")
+            db.execSQL("""CREATE INDEX IF NOT EXISTS `index_academic_records_subjectId_kind` ON `academic_records` (`subjectId`, `kind`)""")
+            db.execSQL("""CREATE TABLE IF NOT EXISTS `record_sources` (`recordId` TEXT NOT NULL, `factKey` TEXT NOT NULL, PRIMARY KEY(`recordId`, `factKey`), FOREIGN KEY(`recordId`) REFERENCES `academic_records`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`factKey`) REFERENCES `facts`(`key`) ON UPDATE NO ACTION ON DELETE CASCADE )""")
+            db.execSQL("""CREATE INDEX IF NOT EXISTS `index_record_sources_factKey` ON `record_sources` (`factKey`)""")
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
 }

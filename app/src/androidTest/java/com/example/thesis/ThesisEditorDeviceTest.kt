@@ -204,6 +204,15 @@ class ThesisEditorDeviceTest {
 
     private fun setClip(clip: ClipData?) {
         setClipNoWait(clip)
+        // SystemUI opens the clipboard preview asynchronously. A single focus sample
+        // immediately after setPrimaryClip can precede that window.
+        val deadline = android.os.SystemClock.uptimeMillis() + 20000
+        var stableSince = android.os.SystemClock.uptimeMillis()
+        while (android.os.SystemClock.uptimeMillis() - stableSince < 900) {
+            check(android.os.SystemClock.uptimeMillis() < deadline) { focusedWindow() }
+            if (!compose.activity.hasWindowFocus()) stableSince = android.os.SystemClock.uptimeMillis()
+            Thread.sleep(50)
+        }
         awaitWindowFocus("after setting the clipboard")
     }
 

@@ -88,7 +88,7 @@
     <string name="rb_save_error">Could not save research</string>
     <string name="rb_saved">Saved references</string>
     <string name="rb_search">Keywords, topic or DOI</string>
-    <string name="rb_search_notice">Search sends terms to OpenAlex and Semantic Scholar. Verify sends the DOI to Crossref. 429 means rate limited.</string>
+    <string name="rb_search_notice">Search sends terms to OpenAlex and Semantic Scholar. Verify sends the DOI to Crossref.</string>
     <string name="rb_section">Section</string>
     <string name="rb_send">Send once</string>
     <string name="rb_since">From year</string>
@@ -125,4 +125,11 @@
     <string name="rb_volume">Volume</string>
     <string name="rb_issue">Issue</string>
     <string name="rb_pages">Pages</string>
+    <string name="rb_more">More options</string>
+    <string name="rb_rate">Search limit reached. Try again later.</string>
+    <string name="rb_accepted">Accepted outline</string>
+    <string name="rb_advanced">API credentials</string>
+    <string name="rb_prompt">Ask a question</string>
+    <string name="rb_goal">Research task</string>
+    <string name="rb_setup">Set up an AI provider to generate text.</string>
 </resources>

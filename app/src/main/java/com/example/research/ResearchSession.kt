@@ -37,6 +37,7 @@ data class ResearchSession(
     val proposed: List<Branch> = emptyList(), val branchId: String? = null,
     val selection: String = "", val style: String = "APA",
     val draft: String = "", val query: String = "", val cache: List<Paper> = emptyList(),
+    val collapsed: List<String> = emptyList(),
     val updated: Long = System.currentTimeMillis()
 ) {
     companion object {

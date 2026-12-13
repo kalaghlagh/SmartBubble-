@@ -1,0 +1,36 @@
+<resources>
+    <string name="study_roles">طالب · أستاذ · باحث</string>
+    <string name="study_tools">أدوات المادة</string>
+    <string name="study_lecture">ملاحظات المحاضرة</string>
+    <string name="study_studytext">راجع التفريغ أو النص المشترك</string>
+    <string name="study_import_audio">فتح تسجيل</string>
+    <string name="study_record">تسجيل الصوت</string>
+    <string name="study_dictate">إملاء على الجهاز</string>
+    <string name="study_audio_help">راجع التسجيل بالسماعات. استورد نص UTF-8 أو أملِ مباشرة عند توفر التعرف المحلي على الكلام. لا يتم تفريغ الملفات الصوتية تلقائيا.</string>
+    <string name="study_play">تشغيل</string>
+    <string name="study_pause">إيقاف مؤقت</string>
+    <string name="study_stop">إيقاف</string>
+    <string name="study_transcript">استيراد التفريغ</string>
+    <string name="study_save_notes">حفظ وفهرسة الملاحظات</string>
+    <string name="study_share">فتح المحتوى المشترك</string>
+    <string name="study_bubble">الفقاعة الأكاديمية</string>
+    <string name="study_bubble_help">اعرض اختصار المساعد كإشعار محادثة. يعتمد ظهور الفقاعة على إعدادات النظام.</string>
+    <string name="study_storage">التخزين المحلي (ميبيبايت)</string>
+    <string name="study_index_auto">فهرسة الملفات الجديدة</string>
+    <string name="study_studio">استوديو التدريس</string>
+    <string name="study_lab">مختبر البيانات</string>
+    <string name="study_pilot">المسار الأكاديمي</string>
+    <string name="study_goals">تحضير امتحان · دراسة مادة · مراجعة المحاضرات · مراجعة الأدبيات · خطة بحث · مواد تدريسية</string>
+    <string name="study_steps">تحديد المفاهيم · مراجعة الأدلة · فحص المتطلبات · مقارنة المصادر · إعداد الأسئلة · مراجعة الأخطاء · تخطيط الدرس</string>
+    <string name="study_objective">هدف التعلم</string>
+    <string name="study_rubric">معايير التصحيح بمراجعة الأستاذ</string>
+    <string name="study_bank">الموارد المحفوظة</string>
+    <string name="study_key">مفتاح الإجابة</string>
+    <string name="study_draft">مسودة قابلة للتحرير</string>
+    <string name="study_export">تصدير</string>
+    <string name="study_data_open">فتح CSV أو XLSX</string>
+    <string name="study_columns">العمود · العمود المقابل</string>
+    <string name="study_metrics">صالح · مفقود · المتوسط · الوسيط · الانحراف المعياري للعينة · الأدنى · الأعلى · معامل بيرسون · الأزواج</string>
+    <string name="study_plots">مدرج تكراري · التكرار · الانتشار · جدول</string>
+    <string name="study_assumptions">الورقة الأولى مع عناوين، حتى 5000 صف و60 عمودا. تستبعد الخلايا الفارغة. يحسب بيرسون للأزواج العددية المكتملة. الارتباط لا يثبت السببية. الرسم يعرض حتى 30 فئة أو 500 نقطة.</string>
+</resources>
