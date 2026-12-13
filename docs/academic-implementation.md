@@ -78,3 +78,14 @@ thesis workspace. Retain the extraction, OOXML, PaddleOCR, export and review pat
   including close/reopen across an exam and offline transport isolation. The device APK compiled.
   Local lint crashed inside the Kotlin analysis framework while the working tree was being edited.
   Re-run against a stable tree with stack traces. No checks or detectors disabled.
+
+### Resume checkpoint from fcae3b2
+
+The GitHub job logs confirm #126 passed 685 JVM tests with seven existing skips and
+75/17 emulator tests. The remote academic branch already had two commits. #127 and
+#128 both observed template seeding as if it were successful import. #128 also saw
+a missing subject action on a compact display and an intermittent clipboard failure.
+Use fresh Room flows and identify each new import, scroll subject into view, wait
+for the destination, and require stable app focus before real clipboard taps.
+Next steps in sequence are integration checks for phases 1–10, completing 11–12,
+followed by stable-tree regression and performance checks then CI with run_tests=true.

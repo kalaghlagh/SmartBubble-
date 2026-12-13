@@ -35,7 +35,8 @@ class AcademicDeviceTest {
             ui.runOnIdle { vm.setNavTab(AppNavTab.LIBRARY) }
             ui.onNodeWithTag("library_tab_subjects").performClick()
             ui.waitUntil(10000) { ui.onAllNodesWithText(subject.name).fetchSemanticsNodes().isNotEmpty() }
-            ui.onNodeWithText(subject.name).performClick()
+            ui.onNodeWithText(subject.name).performScrollTo().performClick()
+            ui.waitUntil(10000) { ui.onAllNodesWithTag("subject_learn").fetchSemanticsNodes().isNotEmpty() }
             ui.onNodeWithTag("subject_learn").performScrollTo().performClick()
             ui.onNodeWithTag("start_study").performScrollTo().performClick()
             ui.waitUntil(10000) { ui.onAllNodesWithText(content).fetchSemanticsNodes().isNotEmpty() }
