@@ -6,14 +6,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
-import javax.imageio.ImageIO
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.math.hypot
 
 /**
  * Checks the launcher icon resources as files (pure JVM, runs from the app module directory):
  * adaptive icon wiring, manifest references, safe-zone placement of the foreground artwork and
- * the legacy PNG sizes. The old raster artwork must be gone.
+ * the legacy vector sizes. The old raster artwork must be gone.
  */
 class LauncherIconResourcesTest {
 
@@ -64,15 +63,13 @@ class LauncherIconResourcesTest {
 
     @Test
     fun legacyIcons_haveTheRightSizePerDensity() {
-        val sizes = mapOf("mdpi" to 48, "hdpi" to 72, "xhdpi" to 96, "xxhdpi" to 144, "xxxhdpi" to 192)
-        for ((density, px) in sizes) {
-            for (name in listOf("ic_launcher", "ic_launcher_round")) {
-                val image = ImageIO.read(File(res, "mipmap-$density/$name.png"))
-                assertEquals("$density/$name width", px, image.width)
-                assertEquals("$density/$name height", px, image.height)
-                // Transparent corners: no white or black box around the icon.
-                assertEquals("$density/$name corner alpha", 0, image.getRGB(0, 0) ushr 24)
+        for (name in listOf("ic_launcher", "ic_launcher_round")) {
+            val vector = xml("mipmap-anydpi/$name.xml")
+            assertEquals("vector", vector.tagName)
+            for (dimension in listOf("width", "height")) {
+                assertEquals("48dp", vector.getAttributeNS(androidNs, dimension))
             }
+            assertFalse(res.walk().any { it.name == "$name.png" })
         }
     }
 

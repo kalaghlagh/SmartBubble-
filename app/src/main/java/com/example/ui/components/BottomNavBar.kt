@@ -40,7 +40,7 @@ import com.example.ui.AppNavTab
  * Main navigation (Stitch design): Thesis, Reformatting, Agent (centre), Library, Settings.
  * Five equal columns, so Agent is always exactly in the middle (also in right-to-left layouts,
  * where the order is mirrored). The selected destination shows a tinted 48 x 28 dp pill behind
- * its icon and a bold primary label; Agent always has its filled pill (the app's main action).
+ * its icon and a bold primary label.
  * Destinations, back stack and state restoration are unchanged: only [onTabSelected] is called.
  */
 @Composable
@@ -70,7 +70,7 @@ fun SmartBubbleBottomNavBar(
             BottomNavItem(Modifier.weight(1f), stringResource(R.string.nav_reformat), Icons.Filled.EditNote, Icons.Outlined.EditNote,
                 currentTab == AppNavTab.REFORMAT, { onTabSelected(AppNavTab.REFORMAT) }, "nav_reformat")
             BottomNavItem(Modifier.weight(1f), stringResource(R.string.nav_chat), Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome,
-                currentTab == AppNavTab.CHAT, { onTabSelected(AppNavTab.CHAT) }, "nav_chat", center = true)
+                currentTab == AppNavTab.CHAT, { onTabSelected(AppNavTab.CHAT) }, "nav_chat")
             BottomNavItem(Modifier.weight(1f), stringResource(R.string.nav_library), Icons.Filled.LocalLibrary, Icons.Outlined.LocalLibrary,
                 currentTab == AppNavTab.LIBRARY, { onTabSelected(AppNavTab.LIBRARY) }, "nav_library")
             BottomNavItem(Modifier.weight(1f), stringResource(R.string.nav_settings), Icons.Filled.Settings, Icons.Outlined.Settings,
@@ -87,8 +87,7 @@ private fun BottomNavItem(
     unselectedIcon: ImageVector,
     isSelected: Boolean,
     onClick: () -> Unit,
-    testTag: String,
-    center: Boolean = false
+    testTag: String
 ) {
     val colors = MaterialTheme.colorScheme
     val activeColor = colors.primary
@@ -110,34 +109,20 @@ private fun BottomNavItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        if (center) {
-            // Agent: always a filled pill (56 x 32 dp) with a soft primary shadow.
-            Box(
-                modifier = Modifier
-                    .size(width = 56.dp, height = 32.dp)
-                    .shadow(if (isSelected) 6.dp else 3.dp, RoundedCornerShape(50), spotColor = activeColor.copy(alpha = 0.3f))
-                    .clip(RoundedCornerShape(50))
-                    .background(if (isSelected) activeColor else colors.primary.copy(alpha = 0.85f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(selectedIcon, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(22.dp))
-            }
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(width = 48.dp, height = 28.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (isSelected) colors.primaryContainer else Color.Transparent),
-                contentAlignment = Alignment.Center
-            ) {
-                // The label below is read by accessibility services; no duplicate description.
-                Icon(
-                    imageVector = if (isSelected) selectedIcon else unselectedIcon,
-                    contentDescription = null,
-                    tint = if (isSelected) activeColor else inactiveColor,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+        Box(
+            modifier = Modifier
+                .size(width = 48.dp, height = 28.dp)
+                .clip(RoundedCornerShape(50))
+                .background(if (isSelected) colors.primaryContainer else Color.Transparent),
+            contentAlignment = Alignment.Center
+        ) {
+            // The label below is read by accessibility services; no duplicate description.
+            Icon(
+                imageVector = if (isSelected) selectedIcon else unselectedIcon,
+                contentDescription = null,
+                tint = if (isSelected) colors.onPrimaryContainer else inactiveColor,
+                modifier = Modifier.size(22.dp)
+            )
         }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
@@ -145,8 +130,8 @@ private fun BottomNavItem(
             fontSize = 10.sp,
             lineHeight = 12.sp,
             letterSpacing = 0.2.sp,
-            fontWeight = if (isSelected || center) FontWeight.Bold else FontWeight.SemiBold,
-            color = if (isSelected || center) activeColor else inactiveColor,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+            color = if (isSelected) activeColor else inactiveColor,
             style = MaterialTheme.typography.labelSmall,
             // Up to two lines (e.g. "My Templates" on a narrow phone) instead of cutting the label.
             maxLines = 2,
