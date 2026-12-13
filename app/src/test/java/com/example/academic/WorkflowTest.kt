@@ -37,9 +37,15 @@ class WorkflowTest {
         try {
             val dao=db.academicDao()
             dao.create(Subject("s","Data"))
+            assertTrue(dao.active("s"))
+            dao.edit(Subject("s","Data",archived=true))
+            assertFalse(dao.active("s"))
+            dao.edit(Subject("s","Data"))
             db.documentDao().insertDocument(DocumentEntity("d","Notes","DOCX","sample",20,1,1,providerUsed=""))
             dao.attach(link)
             val input=(1..300).joinToString("\n") { "Variable $it is measurement $it." }
+            fun footprint() = listOf("","-wal","-shm").sumOf { ctx.getDatabasePath(name+it).length() }
+            val before=footprint()
             val index=measureNanoTime {
                 dao.replace(link,"1",Knowledge.extract(link,"1",listOf(Page("2",input)),"en"))
             }
@@ -58,8 +64,8 @@ class WorkflowTest {
             val cancelled=launch(start=CoroutineStart.LAZY) { Assessment(answers).compose(facts,emptyList(),ExamSpec(),5000) }
             val cancel=measureNanoTime { cancelled.start(); cancelled.cancelAndJoin() }
             assertTrue(cancelled.isCancelled)
-            val size=listOf("","-wal","-shm").sumOf { ctx.getDatabasePath(name+it).length() }
-            println("WORKLOAD facts=300 indexNs=$index lookupNs=$lookup lessonNs=$lesson handoutNs=$exam queuedCancelNs=$cancel databaseBytes=$size")
+            val size=footprint()
+            println("WORKLOAD facts=300 indexNs=$index lookupNs=$lookup lessonNs=$lesson handoutNs=$exam queuedCancelNs=$cancel databaseBytes=$size growthBytes=${size-before}")
             val id=Plans.start(dao,"s",1,"Variable")
             val original=dao.get(id)!!
             Plans.advance(db,original,answers,prompts,"missing")
@@ -68,7 +74,10 @@ class WorkflowTest {
             db=SmartBubbleDatabase.build(ctx,name)
             val next=db.academicDao()
             assertEquals(1,Plans.read(next.get(id)!!).output.size)
-            repeat(3) { Plans.advance(db,next.get(id)!!,answers,prompts,"missing") }
+            Plans.resume(db,next.get(id)!!,answers,prompts,"missing")
+            val finished=next.get(id)!!
+            Plans.resume(db,finished,answers,prompts,"missing")
+            assertEquals(finished,next.get(id))
             assertTrue(Plans.read(next.get(id)!!).complete)
             next.detach(link)
             assertNull(next.get(id))

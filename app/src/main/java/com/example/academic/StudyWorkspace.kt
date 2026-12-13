@@ -39,7 +39,9 @@ fun StudyActions(vm: SmartBubbleViewModel, subject: Subject) {
     Actions {
         OutlinedButton(onClick = { tool = 0 }, modifier = Modifier.testTag("subject_learn")) { Text(stringResource(R.string.ac_learn)) }
         Action(R.string.ac_practice) { tool = 2 }
-        Action(R.string.ac_progress) { tool = 3 }
+        OutlinedButton(onClick = { tool = 3 }, modifier = Modifier.testTag("subject_progress")) {
+            Text(stringResource(R.string.ac_progress))
+        }
     }
     if (tool >= 0) StudyWorkspace(vm,subject,tool) { tool = -1 }
 }
@@ -99,7 +101,7 @@ fun StudyWorkspace(vm: SmartBubbleViewModel, subject: Subject, initial: Int, clo
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text(subject.name, Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
+                    Text(subject.name, Modifier.weight(1f),style = MaterialTheme.typography.titleMedium,maxLines=2)
                     TextButton(onClick = close) { Text(stringResource(R.string.ac_back)) }
                 }
                 key(examId,tool,lesson,exam?.position,exam?.submitted) {
@@ -114,6 +116,25 @@ fun StudyWorkspace(vm: SmartBubbleViewModel, subject: Subject, initial: Int, clo
                                 Action(R.string.ac_learn) { strategy = Strategy.SPACED.ordinal+1; tool = 0 }
                             }
                             Text(stringResource(R.string.ac_confidence))
+                            val graded = history.filter { it.grade != null }
+                            if (graded.isNotEmpty()) {
+                                Text(stringResource(R.string.study_history)+" · "+graded.size+
+                                    " · "+(graded.sumOf { it.grade!! }*100/graded.size).toInt()+"%")
+                                val due = progress.filter { it.due <= System.currentTimeMillis() }
+                                Text(stringResource(R.string.study_due)+" · "+due.size)
+                                if (due.isNotEmpty()) Action(R.string.ac_start) { tool=2; mode=ExamMode.REVIEW.ordinal }
+                            }
+                            val lessons = records.filter { it.kind == "LESSON" }
+                            if (lessons.isNotEmpty()) {
+                                Text(stringResource(R.string.ac_learn)+" · "+lessons.size)
+                                val strategies = labels(R.string.ac_strategies)
+                                lessons.take(5).forEach { record ->
+                                    Strategy.entries.find { it.name == record.body }?.let { strategy ->
+                                        Text(strategies[strategy.ordinal]+" · "+date.format(Date(record.updated)),
+                                            style=MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            }
                             progress.take(80).forEach {
                                 Text(it.concept + " · " + (100*it.mastery).toInt() + "% (" + it.attempts + ")")
                                 LinearProgressIndicator(progress = { it.mastery.toFloat() },modifier=Modifier.fillMaxWidth())
@@ -121,7 +142,7 @@ fun StudyWorkspace(vm: SmartBubbleViewModel, subject: Subject, initial: Int, clo
                             }
                             records.filter { it.kind == "EXAM" }.forEach { record ->
                                 val finished = remember(record) { store.decode(record)?.submitted == true }
-                                OutlinedButton(onClick = { examId = record.id }) {
+                                OutlinedButton(onClick = { examId = record.id },modifier=Modifier.testTag("exam_${record.id}")) {
                                     Text(stringResource(if (finished) R.string.ac_submitted else R.string.ac_resume) +
                                         " · " + date.format(Date(record.updated)))
                                 }
@@ -133,6 +154,7 @@ fun StudyWorkspace(vm: SmartBubbleViewModel, subject: Subject, initial: Int, clo
                         } else if (lesson != null) {
                             Action(R.string.ac_back) { lesson = null }
                             LessonPanel(lesson!!,names,vm)
+                            Reflection(vm,lesson!!,names)
                             Action(R.string.ac_practice) { lesson = null; tool = 2 }
                         } else {
                             Actions {
@@ -153,7 +175,7 @@ fun StudyWorkspace(vm: SmartBubbleViewModel, subject: Subject, initial: Int, clo
                                 Choose(labels(R.string.ac_modes),mode) { mode = it }
                                 Field(count,R.string.ac_number) { count = it.take(3) }
                                 Field(minutes,R.string.ac_minutes) { minutes = it.take(3) }
-                                Choose(listOf(stringResource(R.string.ac_any))+labels(R.string.ac_levels).take(3),level) { level = it }
+                                Choose(listOf(stringResource(R.string.ac_any))+labels(R.string.ac_levels),level) { level = it }
                                 TextButton(onClick = { familyMenu = !familyMenu }) {
                                     Text(stringResource(R.string.ac_practice)+" · "+ (families.size.takeIf { it>0 } ?: Family.entries.size))
                                 }
@@ -168,7 +190,7 @@ fun StudyWorkspace(vm: SmartBubbleViewModel, subject: Subject, initial: Int, clo
                                 CircularProgressIndicator()
                                 Action(R.string.ac_cancel) { job?.cancel() }
                             } else Button(modifier = Modifier.testTag("start_study"),
-                                enabled = pageFilter(pages) != null && (learning ||
+                                enabled = (doc.isBlank() || pageFilter(pages) != null) && (learning ||
                                     ((count.toIntOrNull() ?: 0) in 1..100 && (minutes.toIntOrNull() ?: -1) in 0..360)),
                                 onClick = {
                                     notice = 0
@@ -304,7 +326,9 @@ private fun ExamPanel(exam: Exam, id: String, store: ExamStore, scope: Coroutine
     Actions {
         if (pos > 0) Action(R.string.ac_previous) { update { it.copy(position=pos-1) } }
         if (pos < exam.questions.lastIndex) Action(R.string.ac_next) { update { it.copy(position=pos+1) } }
-        if (!exam.submitted) Action(R.string.ac_submit) { update { it.finish() } }
+        if (!exam.submitted) OutlinedButton(onClick = { update { it.finish() } },modifier=Modifier.testTag("submit_exam")) {
+            Text(stringResource(R.string.ac_submit))
+        }
         Action(R.string.ac_progress,back)
     }
 }

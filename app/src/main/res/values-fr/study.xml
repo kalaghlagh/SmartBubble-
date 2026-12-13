@@ -33,4 +33,12 @@
     <string name="study_metrics">Valides · Manquants · Moyenne · Médiane · Écart type corrigé · Minimum · Maximum · r de Pearson · Paires</string>
     <string name="study_plots">Histogramme · Fréquence · Nuage de points · Tableau</string>
     <string name="study_assumptions">Première feuille avec en-tête, 5000 lignes et 60 colonnes maximum. Cellules vides exclues. Pearson sur les paires numériques complètes. La corrélation ne prouve pas la causalité. Graphiques limités à 30 catégories ou 500 points.</string>
+    <string name="study_reflect">Réponse libre</string>
+    <string name="study_reflect_task">Expliquez les liens entre les concepts. Citez des éléments du texte et discutez une limite.</string>
+    <string name="study_reflect_help">Seule la présence des termes est vérifiée. Examinez la précision, le raisonnement et les preuves avec votre enseignant. Aucune note automatique.</string>
+    <string name="study_challenge">Proposer un exercice avancé</string>
+    <string name="study_feedback">Demander un avis</string>
+    <string name="study_coach_consent">Envoyer la consigne, votre réponse et six extraits de cours au maximum aux fournisseurs configurés ? Supprimez les données personnelles au préalable.</string>
+    <string name="study_history">Réponses évaluées récentes</string>
+    <string name="study_due">Concepts à réviser</string>
 </resources>

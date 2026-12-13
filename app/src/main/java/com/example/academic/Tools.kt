@@ -209,12 +209,7 @@ private fun Autopilot(vm: SmartBubbleViewModel,subject: Subject) {
                 failed=false
                 job=scope.launch {
                     try {
-                        var next: Record?=row
-                        repeat(plan.steps.size-plan.output.size) {
-                            Plans.advance(vm.database,requireNotNull(next),boolean,prompts,empty)
-                            delay(350)
-                            next=dao.get(row.id)
-                        }
+                        Plans.resume(vm.database,row,boolean,prompts,empty)
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { failed=true }
                     finally { job=null }

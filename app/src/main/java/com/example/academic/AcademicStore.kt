@@ -64,6 +64,8 @@ data class Dependency(val recordId: String, val factKey: String)
 @Dao
 interface AcademicDao {
     @Query("SELECT * FROM subjects ORDER BY archived, name COLLATE NOCASE") fun subjects(): Flow<List<Subject>>
+    @Query("SELECT EXISTS(SELECT 1 FROM subjects WHERE id=:id AND archived=0)")
+    suspend fun active(id: String): Boolean
     @Insert suspend fun create(subject: Subject)
     @Update suspend fun edit(subject: Subject)
     @Delete suspend fun remove(subject: Subject)

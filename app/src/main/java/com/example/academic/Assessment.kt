@@ -66,6 +66,19 @@ class Assessment(private val boolean: List<String>) {
             (outgoing[Triple(it.language,it.relation,normalize(it.concept))] == 1 &&
              incoming[Triple(it.language,it.relation,normalize(it.value))] == 1) }
         val groups = unique.groupBy { it.relation to it.language }
+        // Only unambiguous, acyclic, same-language chains support a transitive comparison.
+        val ordering = unique.filter { it.relation=="COMPARE" }.associateBy { it.language to normalize(it.concept) }
+        fun chain(first: Fact): Fact? {
+            val seen = mutableSetOf(normalize(first.concept))
+            var current = first
+            val second = ordering[first.language to normalize(first.value)] ?: return null
+            repeat(8) {
+                val token = normalize(current.value)
+                if (!seen.add(token)) return null
+                current = ordering[first.language to token] ?: return second
+            }
+            return null
+        }
         val families = spec.families.sortedBy { it.ordinal }.shuffled(random)
         val previous = history.filter { !it.review }
         val seen = previous.mapTo(hashSetOf()) { it.fingerprint }
@@ -91,7 +104,20 @@ class Assessment(private val boolean: List<String>) {
             attempts++
             if (review && (latest[f.concept]?.due ?: Long.MAX_VALUE) > now) continue
             val group = groups.getValue(f.relation to f.language)
-            val q = candidate(f,group,family,random) ?: continue
+            val q = if (family == Family.COMPARE && f.relation == "COMPARE" &&
+                (spec.level == Level.ANALYZE || (spec.level == null && i % 2 == 0))) {
+                val next = chain(f)
+                if (next == null) candidate(f,group,family,random)
+                else {
+                    val options = listOf(f.concept,next.value).shuffled(random)
+                    val evidence = listOf(f.excerpt,next.excerpt)
+                    Question(listOf(f.key,next.key),listOf(f.concept,next.concept),family,Level.ANALYZE,
+                        evidence.shuffled(random).joinToString("\n")+"\n"+options.joinToString(" · "),
+                        f.concept,options,evidence,digest("transitive",normalize(f.concept),normalize(next.value)),
+                        f.concept+" > "+f.value+" > "+next.value)
+                }
+            } else candidate(f,group,family,random)
+            if (q == null) continue
             if (spec.level != null && q.level != spec.level || !valid(q)) continue
             val normalized = normalize(q.context)
             if (!exactSet.add(q.context) || (!review && normalized in prompts)) { exact++; continue }

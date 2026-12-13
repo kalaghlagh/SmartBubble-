@@ -1,6 +1,7 @@
 package com.example.academic
 
 import androidx.room.withTransaction
+import com.example.agent.core.*
 import com.example.data.db.SmartBubbleDatabase
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
@@ -33,6 +34,37 @@ object Plans {
         val row = Record(subjectId=subject,kind="PLAN",body=codec.toJson(StudyPlan(goal,objective)))
         dao.save(row)
         return row.id
+    }
+
+    /**
+     * Room is authoritative for completed results. A fresh Agent Core execution
+     * reconstructs the completed prefix without reviving any saved tool names.
+     * The only capability of this run is the subject-bound local study step.
+     */
+    suspend fun resume(db: SmartBubbleDatabase, row: Record, labels: List<String>, prompts: List<String>, empty: String) {
+        val plan = read(row)
+        val tool = object : AgentTool {
+            override val spec = ToolSpec("academic.study", "Study", "Read subject evidence",
+                requiredInputs=setOf("step"),permissions=setOf(ToolPermission.READ_LIBRARY))
+            override suspend fun execute(call: ToolCall): Map<String,String> {
+                val current = requireNotNull(db.academicDao().get(row.id))
+                val state = read(current)
+                check(current.subjectId == row.subjectId && state.goal == plan.goal && state.objective == plan.objective)
+                check(call.step.input.getValue("step").toInt() == state.output.size)
+                advance(db,current,labels,prompts,empty)
+                return emptyMap()
+            }
+        }
+        val steps = plan.steps.indices.map { index ->
+            AgentStep(index.toString(),tool.spec.id,input=mapOf("step" to index.toString()),
+                dependsOn=if (index==0) emptyList() else listOf((index-1).toString()),
+                status=if (index<plan.output.size) StepStatus.COMPLETED else StepStatus.PENDING,
+                executionId=row.id+"-"+index)
+        }
+        val task = AgentTask(row.id,row.subjectId,plan.objective,row.updated,AgentMode.AGENT,TaskStatus.PENDING,steps)
+        val registry = ToolRegistry(setOf(ToolPermission.READ_LIBRARY)).register(tool)
+        val result = AgentEngine(registry,InMemoryAgentTaskStore()).run(task)
+        check(result.status == TaskStatus.COMPLETED)
     }
 
     suspend fun advance(db: SmartBubbleDatabase, row: Record, labels: List<String>, prompts: List<String>, empty: String) =

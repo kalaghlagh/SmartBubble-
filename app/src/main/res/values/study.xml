@@ -33,4 +33,12 @@
     <string name="study_metrics">Valid · Missing · Mean · Median · Sample SD · Minimum · Maximum · Pearson r · Paired rows</string>
     <string name="study_plots">Histogram · Frequency · Scatter · Table</string>
     <string name="study_assumptions">First sheet, header row, up to 5000 rows and 60 columns. Blank cells excluded. Pearson uses complete numeric pairs. Correlation does not imply causation. Charts show up to 30 categories or 500 points.</string>
+    <string name="study_reflect">Open response</string>
+    <string name="study_reflect_task">Explain how the main concepts fit together. Cite evidence and discuss one limitation.</string>
+    <string name="study_reflect_help">Checks only whether terms appear. Review accuracy, reasoning and evidence with your teacher. No grade is assigned.</string>
+    <string name="study_challenge">Suggest an advanced exercise</string>
+    <string name="study_feedback">Request feedback</string>
+    <string name="study_coach_consent">Send the exercise, your response and up to six lesson excerpts to your configured providers? Remove identifying details first.</string>
+    <string name="study_history">Recent graded answers</string>
+    <string name="study_due">Concepts due for review</string>
 </resources>

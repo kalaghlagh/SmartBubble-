@@ -54,4 +54,8 @@ if grep -q "FAILURES!!!\|INSTRUMENTATION_FAILED\|Process crashed" "$out/instrume
 fi
 [ -s "$out/fatal-exceptions.txt" ] && exit 1
 [ -n "${app_anr:-}" ] && exit 1
+# A separate force-stopped launch after the tests leaves the test fixtures unchanged.
+# Report Android's TotalTime and LaunchState, without inferring physical device performance.
+adb shell am start -W -S -n "$pkg/com.example.MainActivity" | tee "$out/launch.txt"
+grep -q "Status: ok" "$out/launch.txt" || exit 1
 exit 0

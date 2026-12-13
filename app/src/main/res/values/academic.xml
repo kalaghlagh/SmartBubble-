@@ -81,7 +81,6 @@
     <string name="ac_automatic">Automatic</string>
     <string name="ac_map">Knowledge map</string>
     <string name="ac_source">Source</string>
-    <string name="ac_clear">Clear</string>
     <string name="ac_no_context">Add a source to a subject, then index it in Library.</string>
     <string name="ac_matrix">Evidence matrix</string>
     <string name="ac_related">Shared keywords and terms</string>
@@ -91,24 +90,7 @@
     <string name="ac_unverified">Unverified metadata</string>
     <string name="ac_claim">Term or claim to check</string>
     <string name="ac_literal">Literal matches only. Check the claim against the full text.</string>
-    <string name="ac_roles">Student · Teacher · Researcher</string>
     <string name="ac_profile">Academic profile</string>
-    <string name="ac_bubble">Enable academic bubble</string>
-    <string name="ac_disable">Disable bubble</string>
-    <string name="ac_bubble_help">Android decides whether this conversation can float. Enable bubbles in notification settings or open the notification.</string>
-    <string name="ac_share">Review shared content</string>
-    <string name="ac_attach">Attach to Academic Agent</string>
-    <string name="ac_lecture">Lecture or notes</string>
-    <string name="ac_transcript">Reviewed transcript or notes</string>
-    <string name="ac_record">Record audio</string>
-    <string name="ac_stop">Stop</string>
-    <string name="ac_listen">Listen</string>
-    <string name="ac_dictate">Dictate on device</string>
-    <string name="ac_audio">Import recording</string>
-    <string name="ac_import_text">Import transcript</string>
-    <string name="ac_speech_limit">Audio files are kept locally for playback. Import a text transcript or dictate live on supported devices. Automatic file transcription is unavailable.</string>
-    <string name="ac_unavailable">On-device speech unavailable. Use text input.</string>
     <string name="ac_microphone">Microphone permission is needed to record.</string>
-    <string name="ac_storage">Database and library size</string>
     <string name="ac_saved">Saved locally</string>
 </resources>

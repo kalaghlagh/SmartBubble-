@@ -81,7 +81,6 @@
     <string name="ac_automatic">Automatique</string>
     <string name="ac_map">Carte des connaissances</string>
     <string name="ac_source">Source</string>
-    <string name="ac_clear">Effacer</string>
     <string name="ac_no_context">Ajoutez une source à une matière et indexez-la dans la bibliothèque.</string>
     <string name="ac_matrix">Matrice des preuves</string>
     <string name="ac_related">Mots-clés et termes communs</string>
@@ -91,24 +90,7 @@
     <string name="ac_unverified">Métadonnées non vérifiées</string>
     <string name="ac_claim">Terme ou affirmation à vérifier</string>
     <string name="ac_literal">Correspondances littérales. Vérifiez l’affirmation dans le texte intégral.</string>
-    <string name="ac_roles">Étudiant · Enseignant · Chercheur</string>
     <string name="ac_profile">Profil universitaire</string>
-    <string name="ac_bubble">Activer la bulle académique</string>
-    <string name="ac_disable">Désactiver la bulle</string>
-    <string name="ac_bubble_help">Android gère l’affichage flottant. Autorisez les bulles dans les notifications ou ouvrez la notification.</string>
-    <string name="ac_share">Vérifier le contenu partagé</string>
-    <string name="ac_attach">Joindre à l’agent académique</string>
-    <string name="ac_lecture">Cours ou notes</string>
-    <string name="ac_transcript">Transcription révisée ou notes</string>
-    <string name="ac_record">Enregistrer le son</string>
-    <string name="ac_stop">Arrêter</string>
-    <string name="ac_listen">Écouter</string>
-    <string name="ac_dictate">Dicter sur l’appareil</string>
-    <string name="ac_audio">Importer un enregistrement</string>
-    <string name="ac_import_text">Importer la transcription</string>
-    <string name="ac_speech_limit">Les fichiers audio restent sur l’appareil. Importez un texte ou dictez sur un appareil compatible. Pas de transcription automatique des fichiers.</string>
-    <string name="ac_unavailable">Reconnaissance locale indisponible. Saisissez du texte.</string>
     <string name="ac_microphone">L’autorisation du microphone est nécessaire pour enregistrer.</string>
-    <string name="ac_storage">Taille de la base et de la bibliothèque</string>
     <string name="ac_saved">Enregistré localement</string>
 </resources>

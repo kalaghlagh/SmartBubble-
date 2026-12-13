@@ -72,6 +72,63 @@ class AssessmentTest {
         assertTrue(engine.compose(ambiguous,emptyList(),ExamSpec(families=setOf(Family.IDENTIFY))).selected.isEmpty())
     }
 
+    @Test fun multilingualCoverageWorkload() = runBlocking {
+        val fixture = """
+            Area is the measure of a surface.
+            Speed is distance per unit time.
+            Acceleration is the rate of change of velocity.
+            Momentum is mass times velocity.
+            Kinetic energy is energy of motion.
+            Pressure is force per unit area.
+            Power is energy transferred per unit time.
+            Density is mass per unit volume.
+            Length: 125 cm
+            Duration: 4 min
+            Mass: 7 kg
+            Volume: 350 mL
+            Motion: rest → acceleration → cruising → braking
+            v=d/t
+            d=v*t
+            A=l*w
+            mean=sum/count
+            c=n/V
+            Le carré est un quadrilatère régulier.
+            La masse volumique désigne la masse par unité de volume.
+            La vitesse moyenne est le rapport entre distance et durée.
+            Un cercle est un ensemble de points équidistants du centre.
+            Le rayon est la moitié du diamètre.
+            Le diamètre est supérieur à son rayon.
+            La mécanique nécessite les mathématiques.
+            Une démonstration nécessite des hypothèses.
+            السرعة هي المسافة المقطوعة في وحدة الزمن.
+            الشغل هو حاصل ضرب القوة في الإزاحة في اتجاهها.
+            الزخم هو حاصل ضرب الكتلة في السرعة المتجهة.
+            التسارع هو معدل تغير السرعة المتجهة مع الزمن.
+            الكثافة هي الكتلة لكل وحدة حجم.
+            الضغط هو القوة العمودية على وحدة المساحة.
+            الدائرة هي مجموعة نقاط تبعد المسافة نفسها عن المركز.
+            المثلث نوع من المضلعات.
+            الجبر يتطلب معرفة الحساب.
+        """.trimIndent()
+        val facts = Knowledge.extract(Membership("course","lecture"),"1",listOf(Page("9",fixture)),"en")
+        assertEquals(setOf("fr","en","ar"),facts.map { it.language }.toSet())
+        val heaps = java.lang.management.ManagementFactory.getMemoryPoolMXBeans().filter {
+            it.type==java.lang.management.MemoryType.HEAP
+        }
+        heaps.forEach { it.resetPeakUsage() }
+        val start = System.nanoTime()
+        val stats = engine.compose(facts,emptyList(),ExamSpec(60,mode=ExamMode.COVERAGE,seed=51),4000)
+        val duration=(System.nanoTime()-start)/1000000
+        val upperBound=heaps.sumOf { it.peakUsage.used }
+        println("TRILINGUAL attempts="+stats.attempts+" accepted="+stats.accepted+" rejected="+(stats.attempts-stats.accepted)+
+            " exact="+stats.exact+" semantic="+stats.semantic+" facts="+stats.coverage+" selected="+stats.selected.size+
+            " families="+stats.families+" objectives="+stats.levels+" ms=$duration heapPoolPeakSumBytes=$upperBound")
+        assertEquals(4000,stats.attempts)
+        assertTrue(stats.selected.all { it.grade(it.answer)==1.0 })
+        assertEquals(stats.selected.size,stats.selected.distinctBy { it.fingerprint }.size)
+        assertTrue(stats.selected.flatMap { it.evidence }.all { it in fixture })
+    }
+
     @Test fun candidateStress() = runBlocking {
         val facts = sources()
         val start = System.nanoTime()

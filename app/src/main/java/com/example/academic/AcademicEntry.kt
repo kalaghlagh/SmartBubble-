@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.core.content.edit
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -125,12 +126,13 @@ fun ProfileOptions(vm: SmartBubbleViewModel) {
     val role by vm.academicRole.collectAsState()
     val ctx = LocalContext.current
     val prefs = vm.academicPrefs
+    Text(stringResource(R.string.ac_profile))
     Choose(labels(R.string.study_roles),role.ordinal) {
         vm.academicRole.value = AcademicRole.entries[it]
-        prefs.edit().putInt("role",it).apply()
+        prefs.edit { putInt("role",it) }
     }
     var auto by remember { mutableStateOf(prefs.getBoolean("autoIndex",false)) }
-    FilterChip(auto,{ auto = !auto; prefs.edit().putBoolean("autoIndex",auto).apply() },
+    FilterChip(auto,{ auto = !auto; prefs.edit { putBoolean("autoIndex",auto) } },
         { Text(stringResource(R.string.study_index_auto)) })
     val usage by produceState<Long?>(null) {
         value = withContext(Dispatchers.IO) {
@@ -146,7 +148,7 @@ fun ProfileOptions(vm: SmartBubbleViewModel) {
             failed = runCatching { Bubble.configure(ctx,show) }.isFailure
             if (!failed) {
                 enabled = show
-                prefs.edit().putBoolean("bubble",show).apply()
+                prefs.edit { putBoolean("bubble",show) }
             }
         }
         val grant = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
