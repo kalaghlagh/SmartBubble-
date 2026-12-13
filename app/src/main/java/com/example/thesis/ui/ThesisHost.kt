@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
  * Keeping it small lets the workspace be tested with the real [ThesisController] and repository.
  */
 interface ThesisHost {
+    val research: com.example.research.BrainController? get() = null
     val thesis: ThesisController
     /** Templates from My Templates (DOCX and PDF ones can be bound to a thesis). */
     val templateList: StateFlow<List<TemplateEntity>>

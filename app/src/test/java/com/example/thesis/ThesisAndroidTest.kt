@@ -250,6 +250,21 @@ class ThesisAndroidTest {
     }
 
     @Test
+    fun researchTransfer_requiresApproval_andRestoresPreviousRevision() = runBlocking {
+        val id = repo.createProject(meta(), outline = listOf(com.example.research.Branch("بحث",0)))
+        val initial = repo.snapshot(id)
+        val revision = repo.revisions(id).first()
+        val session = com.example.research.ResearchSession(project = id)
+        val ops = com.example.research.Transfer.insert(id, session, initial, intro(initial), "Proposed paragraph")
+        val proposal = repo.propose(id, ops, ChangeSource.AI, "RESEARCH", "research", "review", emptyList())
+        assertTrue(repo.snapshot(id).elements.isEmpty())
+        assertTrue(repo.accept(proposal.id) is AcceptResult.Accepted)
+        assertEquals("Proposed paragraph",repo.snapshot(id).elements.single().text)
+        repo.restore(id, revision.id)
+        assertEquals(initial,repo.snapshot(id))
+    }
+
+    @Test
     fun proposals_acceptRejectConflictAndRestore(): Unit = runBlocking {
         val id = repo.createProject(meta())
         val s0 = repo.snapshot(id)

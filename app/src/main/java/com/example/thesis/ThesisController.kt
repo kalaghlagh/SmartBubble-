@@ -116,6 +116,7 @@ data class ThesisUiState(
     val sectionHistory: List<ThesisRevisionEntity>? = null,
     /** Saved, unfinished "New thesis" form. */
     val formDraft: ThesisMeta? = null,
+    val researchDraft: com.example.research.ResearchSession? = null,
     /** The preview shows one section only ("Preview page" in the editor). */
     val previewSectionId: String? = null,
     /** Text of the section open in the editor (saved with "Save changes"). */
@@ -342,7 +343,7 @@ class ThesisController(
     fun openWorkspace() = update { it.copy(workspaceOpen = true, screen = if (it.projectId != null) ThesisScreen.PROJECT else ThesisScreen.HOME) }
     fun closeWorkspace() = update { it.copy(workspaceOpen = false, review = null, compare = null) }
     fun show(screen: ThesisScreen) = update {
-        it.copy(screen = screen, compare = if (screen == ThesisScreen.HISTORY) it.compare else null, sectionHistory = if (screen == ThesisScreen.SECTION) it.sectionHistory else null)
+        it.copy(screen = screen, researchDraft = it.researchDraft.takeIf { screen == ThesisScreen.CREATE }, compare = if (screen == ThesisScreen.HISTORY) it.compare else null, sectionHistory = if (screen == ThesisScreen.SECTION) it.sectionHistory else null)
     }
 
     /**
@@ -366,7 +367,7 @@ class ThesisController(
     fun openProject(projectId: String, screen: ThesisScreen = ThesisScreen.PROJECT) {
         projectIdFlow.value = projectId
         val same = _state.value.projectId == projectId
-        update { it.copy(projectId = projectId, workspaceOpen = true, screen = screen, previewFile = if (same) it.previewFile else null, selectedSectionId = null,
+        update { it.copy(projectId = projectId, snapshot = if (same) it.snapshot else null, workspaceOpen = true, screen = screen, previewFile = if (same) it.previewFile else null, selectedSectionId = null,
             draft = if (same) it.draft else null, assist = null, lastExport = if (same) it.lastExport else null) }
         scope.launch { reload() }
     }
@@ -384,6 +385,7 @@ class ThesisController(
         val snapshot = repository.snapshot(id)
         val assets = repository.assets(id)
         update { st ->
+            if (st.projectId != id) return@update st
             // The editor was opened before the snapshot was loaded: load its text now.
             val draft = st.draft ?: st.selectedSectionId?.takeIf { st.screen == ThesisScreen.SECTION }?.let { SectionText.load(snapshot, it) }
             st.copy(snapshot = snapshot, assets = assets, draft = draft)
@@ -500,8 +502,24 @@ class ThesisController(
         scope.launch { formDraftFile?.let { f -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { f.delete() } } }
     }
 
-    fun createProject(meta: ThesisMeta, aiAssist: Boolean) = launch(ThesisBusy.SAVING) {
-        val id = repository.createProject(meta, aiAssist)
+    fun startResearchThesis(session: com.example.research.ResearchSession) {
+        if (session.project == null && _state.value.screen == ThesisScreen.HOME)
+            update { it.copy(screen = ThesisScreen.CREATE, researchDraft = session) }
+    }
+
+    fun reviewResearch(project: String, ops: List<ThesisOp>, summary: String) = launch(ThesisBusy.SAVING) {
+        if (project != _state.value.projectId || ops.isEmpty()) return@launch
+        val proposal = repository.propose(project, ops, ChangeSource.AI, "RESEARCH", summary, summary, emptyList())
+        if (_state.value.projectId == project) openReview(proposal.id)
+    }
+
+    fun createProject(meta: ThesisMeta, aiAssist: Boolean, linked: ((String) -> Unit)? = null) = launch(ThesisBusy.SAVING) {
+        val research = _state.value.researchDraft
+        val id = repository.createProject(meta, aiAssist, research?.outline.orEmpty())
+        if (research != null) {
+            linked?.invoke(id)
+            update { it.copy(researchDraft = null) }
+        }
         _state.value.pendingLogo?.takeIf { it.isFile }?.let { logo ->
             val mime = when (logo.extension) { "png" -> "image/png"; "webp" -> "image/webp"; "gif" -> "image/gif"; else -> "image/jpeg" }
             try {
@@ -772,9 +790,11 @@ class ThesisController(
 
     fun openReview(proposalId: String) = scope.launch {
         val p = repository.proposal(proposalId) ?: return@launch
+        if (p.kind == "RESEARCH" && p.projectId != _state.value.projectId) return@launch
         if (_state.value.projectId != p.projectId) openProject(p.projectId)
         val (before, after) = repository.preview(p)
         val conflicts = if (p.status == ProposalStatus.PENDING.name || p.status == ProposalStatus.CONFLICT.name) repository.conflicts(p, before) else emptyList()
+        if (p.kind == "RESEARCH" && p.projectId != _state.value.projectId) return@launch
         val added = ThesisOperations.decode(p.payload).filterIsInstance<ThesisOp.AddElements>().flatMap { it.elements }
         update {
             it.copy(
@@ -825,6 +845,8 @@ class ThesisController(
     }
 
     fun accept(proposalId: String) = launch(ThesisBusy.SAVING) {
+        val proposal = repository.proposal(proposalId) ?: return@launch
+        if (proposal.kind == "RESEARCH" && proposal.projectId != _state.value.projectId) return@launch
         when (val r = repository.accept(proposalId)) {
             is AcceptResult.Accepted -> {
                 reload()

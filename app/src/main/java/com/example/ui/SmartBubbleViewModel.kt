@@ -1597,6 +1597,7 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
     // ThesisHost (used by the Thesis Builder workspace).
     override val templateList: StateFlow<List<TemplateEntity>> get() = allTemplates
     override val defaultContentLanguage: String get() = appLanguage.value
+    override val research by lazy { com.example.research.BrainController(context, viewModelScope, agent, thesis) }
     override val feedback: StateFlow<String?> get() = snackBarMessage
     override fun consumeFeedback() = clearSnackBar()
     override fun continueThesisInChat(projectId: String, sectionId: String?) = enterThesisChat(projectId, sectionId)

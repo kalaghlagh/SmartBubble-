@@ -193,6 +193,13 @@ fun ThesisBuilderDestination(host: ThesisHost, onExit: () -> Unit) {
 fun ThesisWorkspaceContent(host: ThesisHost, embedded: Boolean = false) {
     val controller = host.thesis
     val state by controller.state.collectAsState()
+    host.research?.let { brain ->
+        val visible by brain.visible.collectAsState()
+        if (visible) {
+            com.example.research.BrainWorkspace(brain)
+            return
+        }
+    }
     val feedback by host.feedback.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(feedback) {
@@ -315,6 +322,9 @@ private fun ThesisHomeScreen(host: ThesisHost, showClose: Boolean = true) {
                 }
             }
         }
+        host.research?.let { brain ->
+            item { com.example.research.BrainEntry { brain.open(null, ThesisMeta("", language = host.defaultContentLanguage)) } }
+        }
         item {
             Button(
                 onClick = { controller.show(ThesisScreen.CREATE) },
@@ -417,7 +427,11 @@ private fun ThesisCreateScreen(host: ThesisHost) {
     val controller = host.thesis
     val state by controller.state.collectAsState()
     // A saved, unfinished form ("Save draft") is filled in again.
-    val initial = remember { controller.state.value.formDraft }
+    val research = remember { state.researchDraft }
+    val initial = remember {
+        research?.let { ThesisMeta(it.topic, it.level, it.language, department = it.discipline, specialization = it.specialization) }
+            ?: controller.state.value.formDraft
+    }
     var title by remember { mutableStateOf(initial?.title.orEmpty()) }
     var subtitle by remember { mutableStateOf(initial?.subtitle.orEmpty()) }
     var level by remember { mutableStateOf(initial?.level ?: AcademicLevel.MASTER) }
@@ -506,7 +520,9 @@ private fun ThesisCreateScreen(host: ThesisHost) {
             Button(
                 onClick = {
                     if (title.isBlank() || student.isBlank() || !yearOk) showErrors = true
-                    else controller.createProject(meta(), aiAssist = true)
+                    else controller.createProject(meta(), aiAssist = true) { id ->
+                        research?.let { host.research?.link(it, id, meta()) }
+                    }
                 },
                 // Disabled while saving: repeated taps create one project only.
                 enabled = !busy, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 6.dp),
@@ -637,6 +653,9 @@ private fun ThesisProjectWorkspace(host: ThesisHost) {
         val hidden = top.filter { !it.enabled }
         LazyColumn(Modifier.weight(1f).testTag("thesis_structure"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { ProgressRow(ThesisStructure.progress(snapshot), Modifier.padding(bottom = 4.dp)) }
+            host.research?.let { brain ->
+                item { com.example.research.BrainEntry { projectId?.let { brain.open(it, snapshot.meta) } } }
+            }
             item { ExportSection(controller, state.busy == null) }
             state.lastExport?.let { e -> item { ExportResultCard(host, e, onDismiss = { controller.dismissExport() }) } }
             if (proposals.isNotEmpty()) item {
