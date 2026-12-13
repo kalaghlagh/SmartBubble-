@@ -634,7 +634,13 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    var researchSettings = false
+        private set
+
+    fun leaveSettings() = setNavTab(if (researchSettings) AppNavTab.THESIS else AppNavTab.CHAT)
+
     fun setNavTab(tab: AppNavTab) {
+        researchSettings = false
         _currentTab.value = tab
     }
 
@@ -1597,7 +1603,10 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
     // ThesisHost (used by the Thesis Builder workspace).
     override val templateList: StateFlow<List<TemplateEntity>> get() = allTemplates
     override val defaultContentLanguage: String get() = appLanguage.value
-    override val research by lazy { com.example.research.BrainController(context, viewModelScope, agent, thesis) }
+    override val research by lazy { com.example.research.BrainController(context, viewModelScope, agent, thesis) {
+        researchSettings = true
+        _currentTab.value = AppNavTab.SETTINGS
+    } }
     override val feedback: StateFlow<String?> get() = snackBarMessage
     override fun consumeFeedback() = clearSnackBar()
     override fun continueThesisInChat(projectId: String, sectionId: String?) = enterThesisChat(projectId, sectionId)

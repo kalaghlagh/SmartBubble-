@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.channels.Channel
 
 class BrainController(private val context: Context, private val scope: CoroutineScope,
-                      val agent: AgentService, val thesis: ThesisController) {
+                      val agent: AgentService, val thesis: ThesisController, val openProviders: () -> Unit) {
     private val store = ResearchStore(File(context.noBackupFilesDir, "research"))
     val visible = MutableStateFlow(false)
     var current by mutableStateOf<ResearchSession?>(null)
@@ -108,7 +108,7 @@ class BrainController(private val context: Context, private val scope: Coroutine
         job = scope.launch(start = CoroutineStart.LAZY) {
             try { block() }
             catch (e: CancellationException) { throw e }
-            catch (e: AiException) { status = context.getString(R.string.rb_provider) + " · " + e.kind.name }
+            catch (e: AiException) { status = context.getString(com.example.ui.aiErrorStringRes(e.kind)) }
             catch (_: Exception) { status = context.getString(R.string.rb_error) }
             finally {
                 if (job == coroutineContext[Job]) {
@@ -125,13 +125,20 @@ class BrainController(private val context: Context, private val scope: Coroutine
     var lastSearch by mutableStateOf<Search?>(null)
     fun search(query: Search) = run {
         val result = withContext(Dispatchers.IO) { discovery.search(query, alexKey.trim(), scholarKey.trim()) }
+        val issues = result.errors.joinToString(" · ") { error ->
+            error.substringBefore(" · ") + " · " + context.getString(when (error.substringAfterLast(" ")) {
+                "429" -> R.string.rb_rate
+                "401", "403" -> R.string.rb_key
+                else -> R.string.rb_error
+            })
+        }
         if (result.papers.isEmpty() && result.errors.isNotEmpty()) {
-            status = result.errors.joinToString(" · ")
+            status = issues
             return@run
         }
         lastSearch = query
         current?.let { edit(it.copy(cache = result.papers, query = query.query)) }
-        status = result.errors.joinToString(" · ").ifBlank {
+        status = issues.ifBlank {
             if (result.papers.isEmpty()) context.getString(R.string.rb_empty) else ""
         }
     }

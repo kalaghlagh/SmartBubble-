@@ -97,7 +97,7 @@ fun SettingsScreen(
                     modifier = Modifier.weight(1f)
                 ) {
                     IconButton(
-                        onClick = { viewModel.setNavTab(com.example.ui.AppNavTab.CHAT) },
+                        onClick = { viewModel.leaveSettings() },
                         modifier = Modifier.testTag("settings_back_button")
                     ) {
                         Icon(
@@ -130,6 +130,7 @@ fun SettingsScreen(
         }
 
         LazyColumn(
+            state = androidx.compose.foundation.lazy.rememberLazyListState(if (viewModel.researchSettings) 1 else 0),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),

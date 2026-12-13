@@ -88,7 +88,7 @@
     <string name="rb_save_error">Échec de l’enregistrement</string>
     <string name="rb_saved">Références enregistrées</string>
     <string name="rb_search">Mots-clés, sujet ou DOI</string>
-    <string name="rb_search_notice">Recherche via OpenAlex et Semantic Scholar. Vérification du DOI via Crossref. 429 indique une limite de débit.</string>
+    <string name="rb_search_notice">Recherche via OpenAlex et Semantic Scholar. Vérification du DOI via Crossref.</string>
     <string name="rb_section">Section</string>
     <string name="rb_send">Envoyer une fois</string>
     <string name="rb_since">Depuis</string>
@@ -125,4 +125,11 @@
     <string name="rb_volume">Volume</string>
     <string name="rb_issue">Numéro</string>
     <string name="rb_pages">Pages</string>
+    <string name="rb_more">Plus d’options</string>
+    <string name="rb_rate">Limite atteinte. Réessayez plus tard.</string>
+    <string name="rb_accepted">Plan approuvé</string>
+    <string name="rb_advanced">Identifiants API</string>
+    <string name="rb_prompt">Question…</string>
+    <string name="rb_goal">Tâche de recherche</string>
+    <string name="rb_setup">Configurez un fournisseur IA pour rédiger.</string>
 </resources>

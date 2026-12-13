@@ -311,4 +311,19 @@ class ProviderRoutingTest {
         assertEquals(listOf("x", "y"), PriorityList.decode(PriorityList.encode(listOf("x", "y"))))
         assertEquals(emptyList<String>(), PriorityList.decode(null))
     }
+
+    @Test
+    fun researchAndAgentCanRouteWithoutDefaultAndRefreshOnSettingsChanges() {
+        val providers = listOf(provider("one"), provider("two"))
+        fun available(keys: Set<String>, disabled: Set<String> = emptySet()): List<String> {
+            val entries = PriorityList.arrange(providers, listOf("two","one"), disabled, keys::contains)
+            return PriorityList.candidates(entries) { ModelSupport.UNKNOWN }.map { it.id }
+        }
+        assertTrue(available(emptySet()).isEmpty())
+        assertEquals(listOf("one"), available(setOf("one")))
+        val both = setOf("one","two")
+        assertEquals(listOf("two","one"), available(both))
+        assertEquals(listOf("one"), available(both,setOf("two")))
+        assertTrue(available(both,both).isEmpty())
+    }
 }

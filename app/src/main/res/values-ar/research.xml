@@ -88,7 +88,7 @@
     <string name="rb_save_error">تعذر حفظ البحث</string>
     <string name="rb_saved">المراجع المحفوظة</string>
     <string name="rb_search">كلمات أو موضوع أو DOI</string>
-    <string name="rb_search_notice">يرسل البحث المصطلحات إلى OpenAlex وSemantic Scholar والتحقق يرسل المعرف إلى Crossref. 429 يعني بلوغ حد الطلبات</string>
+    <string name="rb_search_notice">يرسل البحث المصطلحات إلى OpenAlex وSemantic Scholar والتحقق يرسل المعرف إلى Crossref.</string>
     <string name="rb_section">قسم</string>
     <string name="rb_send">إرسال مرة واحدة</string>
     <string name="rb_since">من سنة</string>
@@ -125,4 +125,11 @@
     <string name="rb_volume">المجلد</string>
     <string name="rb_issue">العدد</string>
     <string name="rb_pages">الصفحات</string>
+    <string name="rb_more">المزيد من الخيارات</string>
+    <string name="rb_rate">تم بلوغ حد البحث. حاول لاحقًا.</string>
+    <string name="rb_accepted">الخطة المعتمدة</string>
+    <string name="rb_advanced">بيانات اعتماد API</string>
+    <string name="rb_prompt">اطرح سؤالًا بحثيًا</string>
+    <string name="rb_goal">مهمة البحث</string>
+    <string name="rb_setup">أضف مزوّد ذكاء اصطناعي لإنشاء النص.</string>
 </resources>

@@ -110,7 +110,7 @@ class MainActivity : ComponentActivity() {
                         }
                     ) { innerPadding ->
                         BackHandler(enabled = currentTab != AppNavTab.CHAT) {
-                            viewModel.setNavTab(AppNavTab.CHAT)
+                            if (currentTab == AppNavTab.SETTINGS) viewModel.leaveSettings() else viewModel.setNavTab(AppNavTab.CHAT)
                         }
 
                         // Edge to edge: the window is not resized for the keyboard (Android 11+), so
