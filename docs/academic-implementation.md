@@ -89,3 +89,35 @@ Use fresh Room flows and identify each new import, scroll subject into view, wai
 for the destination, and require stable app focus before real clipboard taps.
 Next steps in sequence are integration checks for phases 1–10, completing 11–12,
 followed by stable-tree regression and performance checks then CI with run_tests=true.
+
+### Integrated branch checkpoint
+
+The checklist below supersedes the earlier work log. A check indicates an integrated
+increment tested locally for the scope described in [the release notes](academic-intelligence.md).
+It does not establish physical phone or production validation.
+
+- [x] 0–4. Verified baseline counts in GitHub logs. Read-only dispatch, transport isolation,
+  Room upgrades, source invalidation, extraction and bounded reasoning tested.
+- [x] 5–7. Extractive study, supported question families, scheduled review and exam resumption.
+- [ ] 8. Tested schema and consent gates. Live provider tests and broad cloud proposals remain outside verified scope.
+- [ ] 9–10. Study and evidence UI integrated. Focused Research Brain tests passed.
+  Awaiting compact phone results. No general semantic conflict detector.
+- [ ] 11. Role preferences, reviewed sharing, conversation bubble, recording, playback,
+  reviewed notes and on-device dictation integrated. Hardware and system UI checks pending.
+- [x] 12. Local plans, teaching handouts and dataset calculations integrated.
+  Tests include stale checkpoint rejection, Room reopen and deletion, CSV and XLSX.
+- [ ] 13–14. Full regression, device tests, release signing and artifact checks pending.
+
+The focused local run used JDK 21, Gradle 9.3.1 and SDK 36.1. Test and device APK
+compilation plus academic tests passed. One 300-fact synthetic Robolectric sample
+took 85.29 ms for extraction and indexing, 46.78 ms for lookup, 13.27 ms for a lesson
+and 94.15 ms for a teaching draft. Cancelling queued generation took 5.92 ms.
+The database with WAL and shared memory occupied 887,600 bytes at sampling.
+These timings are single observations in a shared two-CPU container and include
+test framework overhead. No physical-device, cold-start or peak-heap figures inferred.
+
+Current corrective commits include 9fc3e95 for emulator synchronization, 37d65b4 for
+integrated subject tools, nonoverlapping subject controls and ambiguity checks, and
+493c1ef for artifact verification. The next action is to inspect the full regression
+outputs and the manual development-branch run with all tests enabled. Verify signed
+artifacts, signatures and identity before release. Keep main and Research Brain intact.

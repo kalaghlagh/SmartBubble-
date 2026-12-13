@@ -1,3 +1,5 @@
+> **Historical architecture before Academic Intelligence 2.0.** The current read-only chat and academic workflows are documented in [Academic Intelligence](academic-intelligence.md). The office tool registry and chat dispatch below are obsolete.
+
 # Smart Bubble Agent
 
 Chat is now **Agent**. The tab, the conversation history, voice, attachments, templates and the
