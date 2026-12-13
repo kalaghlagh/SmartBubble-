@@ -628,9 +628,21 @@ class ReformatWorkspaceTest {
         val text = "Rapport annuel طلب REF 2026 ".repeat(500)
         val doc = RichDoc(listOf(DocItem.Text(listOf(RichText.para(text)))))
         fun pages(value: Float): Int {
-            val out = File(workDir, "spacing-$value.pdf")
-            RichPdf(TemplateProfile.defaultProfile(), decorate = false).render(RichEditing.lineSpacing(doc, value), out)
-            return PdfDocumentReader.open(out).pages().size
+            // SDK 34 Robolectric has no native PdfDocument writer. Exercise real StaticLayout,
+            // drawing and page boundaries here. RichPdfDeviceTest reopens the actual PDF.
+            var count = 0
+            val output = object : RichPdf.Pages {
+                val picture = android.graphics.Picture()
+                override fun start(info: android.graphics.pdf.PdfDocument.PageInfo) =
+                    picture.beginRecording(info.pageWidth, info.pageHeight)
+                override fun finish() {
+                    picture.endRecording()
+                    count++
+                }
+            }
+            RichPdf(TemplateProfile.defaultProfile(), decorate = false)
+                .renderPages(RichEditing.lineSpacing(doc, value), output)
+            return count
         }
         val single = pages(1f)
         assertTrue(single > 0)

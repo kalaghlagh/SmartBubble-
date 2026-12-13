@@ -103,26 +103,30 @@ class RichPdf(private val profile: TemplateProfile, private val decorate: Boolea
         return b.build()
     }
 
-    private lateinit var doc: PdfDocument
-    private var page: PdfDocument.Page? = null
+    internal interface Pages {
+        fun start(info: PdfDocument.PageInfo): Canvas
+        fun finish()
+    }
+
+    private lateinit var pages: Pages
+    private lateinit var canvas: Canvas
     private var pageNo = 0
     private var y = 0f
 
-    private val canvas: Canvas get() = page!!.canvas
     private val contentBottom get() = pageH - bottom
     private val fresh get() = contentBottom - top
 
     private fun newPage() {
-        page?.let { finishPage(it) }
+        if (pageNo > 0) finishPage()
         pageNo++
-        page = doc.startPage(PdfDocument.PageInfo.Builder(pageW, pageH, pageNo).create())
+        canvas = pages.start(PdfDocument.PageInfo.Builder(pageW, pageH, pageNo).create())
         y = top
     }
 
-    private fun finishPage(p: PdfDocument.Page) {
+    private fun finishPage() {
         if (decorate) {
             val paint = TextPaint().apply { isAntiAlias = true; textSize = 8f; color = Color.GRAY }
-            val c = p.canvas
+            val c = canvas
             if (profile.headerText.isNotBlank()) {
                 val l = layout(profile.headerText, paint, width.toInt(), RichText.mostlyRtl(profile.headerText), ParaAlign.START, 1f)
                 c.save(); c.translate(left, (top - l.height - 6f).coerceAtLeast(6f)); l.draw(c); c.restore()
@@ -133,7 +137,7 @@ class RichPdf(private val profile: TemplateProfile, private val decorate: Boolea
                 c.save(); c.translate(left, contentBottom + 8f); l.draw(c); c.restore()
             }
         }
-        doc.finishPage(p)
+        pages.finish()
     }
 
     private fun numbers(paras: List<RichPara>): List<String?> {
@@ -221,30 +225,42 @@ class RichPdf(private val profile: TemplateProfile, private val decorate: Boolea
 
     fun render(content: RichDoc, out: File) {
         out.parentFile?.mkdirs()
-        doc = PdfDocument()
+        val doc = PdfDocument()
         try {
-            newPage()
-            for (item in content.items) when (item) {
-                is DocItem.Text -> {
-                    val markers = numbers(item.paras)
-                    item.paras.forEachIndexed { i, p -> drawParagraph(p, markers[i]) }
+            renderPages(content, object : Pages {
+                lateinit var page: PdfDocument.Page
+                override fun start(info: PdfDocument.PageInfo): Canvas {
+                    page = doc.startPage(info)
+                    return page.canvas
                 }
-                is DocItem.Table -> drawTable(item)
-                is DocItem.Break -> when (item.kind) {
-                    BreakKind.PAGE -> newPage()
-                    BreakKind.RULE -> {
-                        if (y + 12f > contentBottom) newPage()
-                        y += 6f
-                        canvas.drawLine(left, y, left + width, y, Paint().apply { color = Color.GRAY; strokeWidth = 0.8f })
-                        y += 6f
-                    }
-                }
-            }
-            page?.let { finishPage(it) }
-            page = null
+                override fun finish() = doc.finishPage(page)
+            })
             FileOutputStream(out).use { doc.writeTo(it) }
         } finally {
             doc.close()
         }
+    }
+
+    internal fun renderPages(content: RichDoc, output: Pages) {
+        pages = output
+        pageNo = 0
+        newPage()
+        for (item in content.items) when (item) {
+            is DocItem.Text -> {
+                val markers = numbers(item.paras)
+                item.paras.forEachIndexed { i, p -> drawParagraph(p, markers[i]) }
+            }
+            is DocItem.Table -> drawTable(item)
+            is DocItem.Break -> when (item.kind) {
+                BreakKind.PAGE -> newPage()
+                BreakKind.RULE -> {
+                    if (y + 12f > contentBottom) newPage()
+                    y += 6f
+                    canvas.drawLine(left, y, left + width, y, Paint().apply { color = Color.GRAY; strokeWidth = 0.8f })
+                    y += 6f
+                }
+            }
+        }
+        if (pageNo > 0) finishPage()
     }
 }

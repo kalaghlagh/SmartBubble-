@@ -170,7 +170,7 @@ class ReformatController(
             if (previous != null && previous != staged.absolutePath) withContext(io) { File(previous).parentFile?.deleteRecursively() }
             lastSaved = null
             history.clear()
-            update { ReformatState(source = WorkSource(name, r.kind, r.pages, r.scanned, sha, staged.absolutePath), doc = r.doc, baseDoc = r.doc, templateId = it.templateId) }
+            update { ReformatState(busy = true, source = WorkSource(name, r.kind, r.pages, r.scanned, sha, staged.absolutePath), doc = r.doc, baseDoc = r.doc, templateId = it.templateId) }
         } catch (e: Exception) {
             withContext(NonCancellable + io) { staged.parentFile?.deleteRecursively() }
             throw e

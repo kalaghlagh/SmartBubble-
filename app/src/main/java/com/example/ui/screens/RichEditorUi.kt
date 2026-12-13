@@ -145,6 +145,13 @@ class RichEditorHolder {
     fun requester(item: Int): FocusRequester = requesters.getOrPut(item) { FocusRequester() }
 
     /** Forgets positions after the document's items moved (a table or break inserted or removed). */
+    fun afterSplit(item: Int, offset: Int) {
+        reset()
+        // The first text field can retain focus without another onFocusChanged event.
+        focused = if (offset == 0) item + 1 else item
+        selections[focused!!] = TextRange(offset)
+    }
+
     fun reset() { selections.clear(); focused = null; pending = null; requesters.clear() }
 }
 
@@ -295,6 +302,7 @@ class RichVisual(private val paras: List<RichPara>, private val uncertain: Color
 @Composable
 fun RichTextItem(item: Int, t: DocItem.Text, holder: RichEditorHolder, editor: ReformatEditor, enabled: Boolean, modifier: Modifier = Modifier) {
     val text = RichEditing.text(t)
+    var hasFocus by remember(item) { mutableStateOf(false) }
     var local by remember(item) { mutableStateOf(text) }
     var stale by remember(item) { mutableStateOf<String?>(null) }
     var composition by remember(item) { mutableStateOf<TextRange?>(null) }
@@ -311,7 +319,9 @@ fun RichTextItem(item: Int, t: DocItem.Text, holder: RichEditorHolder, editor: R
     val visual = remember(t.paras, colors.errorContainer, colors.primary) { RichVisual(t.paras, colors.errorContainer, colors.primary) }
     BasicTextField(
         value = value,
-        onValueChange = { v ->
+        onValueChange = edit@{ v ->
+            // Compose collapses a selection on blur, e.g. when the spacing input takes focus.
+            if (!hasFocus && v.text == shown && v.selection.collapsed && !sel.collapsed) return@edit
             val textChanged = v.text != shown
             if (!textChanged && v.selection != sel) holder.pending = null
             holder.selections[item] = v.selection
@@ -329,7 +339,15 @@ fun RichTextItem(item: Int, t: DocItem.Text, holder: RichEditorHolder, editor: R
         modifier = modifier
             .fillMaxWidth()
             .focusRequester(holder.requester(item))
-            .onFocusChanged { if (it.isFocused) holder.focused = item }
+            .onFocusChanged {
+                // The inner field can issue the collapse before the outer focus observer.
+                // Keep the last composed range for toolbar inputs in either callback order.
+                if (hasFocus && !it.isFocused && !sel.collapsed && holder.focused == item) {
+                    holder.selections[item] = sel
+                }
+                hasFocus = it.isFocused
+                if (hasFocus) holder.focused = item
+            }
             .testTag("reformat_text_$item"),
         decorationBox = { inner ->
             Box(
@@ -437,7 +455,7 @@ private fun Chip(label: String, tag: String, selected: Boolean, onClick: () -> U
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RichToolbar(doc: RichDoc, templateSpacing: Float?, holder: RichEditorHolder, editor: ReformatEditor, canUndo: Boolean, canRedo: Boolean, enabled: Boolean, onFind: (String) -> Boolean) {
+fun RichToolbar(panelHeight: androidx.compose.ui.unit.Dp, doc: RichDoc, templateSpacing: Float?, holder: RichEditorHolder, editor: ReformatEditor, canUndo: Boolean, canRedo: Boolean, enabled: Boolean, onFind: (String) -> Boolean) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val item = holder.focused?.takeIf { doc.items.getOrNull(it) is DocItem.Text }
@@ -492,7 +510,7 @@ fun RichToolbar(doc: RichDoc, templateSpacing: Float?, holder: RichEditorHolder,
                 ToolDivider()
                 ToolButton(if (expanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess, stringResource(if (expanded) R.string.rt_less else R.string.rt_more), "rt_more", { expanded = !expanded }, enabled, expanded)
             }
-            if (t == null && enabled) Text(
+            if (t == null && enabled && !expanded) Text(
                 stringResource(R.string.rt_no_focus), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).testTag("rt_no_focus")
             )
@@ -504,7 +522,7 @@ fun RichToolbar(doc: RichDoc, templateSpacing: Float?, holder: RichEditorHolder,
                     }
                 }
                 Column(
-                    Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp).testTag("rt_panel"),
+                    Modifier.fillMaxWidth().heightIn(max = panelHeight).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp).testTag("rt_panel"),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     when (tab) {
@@ -531,8 +549,8 @@ fun RichToolbar(doc: RichDoc, templateSpacing: Float?, holder: RichEditorHolder,
                                 }
                             },
                             onFind = onFind,
-                            onInsertTable = { r, c -> if (item != null) { editor.insertTable(item, start, r, c); holder.reset() } },
-                            onInsertBreak = { k -> if (item != null) { editor.insertBreak(item, start, k); holder.reset() } }
+                            onInsertTable = { r, c -> if (item != null) { editor.insertTable(item, start, r, c); holder.afterSplit(item, start) } },
+                            onInsertBreak = { k -> if (item != null) { editor.insertBreak(item, start, k); holder.afterSplit(item, start) } }
                         )
                     }
                 }

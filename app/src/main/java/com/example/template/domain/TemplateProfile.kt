@@ -170,6 +170,7 @@ data class TemplateProfile(
         map["version"] = version.toString()
         map["useTemplateLayout"] = useTemplateLayout.toString()
         map["keepTemplateContent"] = keepTemplateContent.toString()
+        if (lineSpacing > 0f) map["lineSpacing"] = lineSpacing.toString()
         if (layoutSource.isNotEmpty() || sourceFileName.isNotEmpty()) {
             map["layoutSource"] = layoutSource
             map["pageWidthPt"] = pageWidthPt.toString()
@@ -178,7 +179,6 @@ data class TemplateProfile(
             map["headingBold"] = headingBold.toString()
             map["bodyAlignment"] = bodyAlignment
             map["headingAlignment"] = headingAlignment
-            map["lineSpacing"] = lineSpacing.toString()
             map["paragraphSpacingPt"] = paragraphSpacingPt.toString()
             map["headerFontSizePt"] = headerFontSizePt.toString()
             map["footerFontSizePt"] = footerFontSizePt.toString()
