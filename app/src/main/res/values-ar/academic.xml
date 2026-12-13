@@ -1,0 +1,17 @@
+<resources>
+    <string name="ac_agent">المساعد الأكاديمي</string>
+    <string name="ac_preferences">التفضيلات الأكاديمية</string>
+    <string name="ac_retry">تعديل وإعادة المحاولة</string>
+    <string name="ac_rejected">اطرح سؤالاً أكاديمياً. أوامر الملفات وتحرير الرسائل غير متاحة هنا.</string>
+    <string name="ac_no_evidence">لم يتم العثور على دليل. أرفق مصدراً أو اختر مادة.</string>
+    <string name="ac_offline">دون اتصال</string>
+    <string name="ac_online">عبر الإنترنت</string>
+    <string name="ac_hybrid">هجين</string>
+    <string name="ac_local">على الجهاز</string>
+    <string name="ac_remote">نتيجة خارجية · تحقق من المصادر</string>
+    <string name="ac_fallback">الاتصال غير متاح · نتائج محلية</string>
+    <string name="ac_permission">هل تسمح بإرسال السؤال وما يصل إلى أربع رسائل سابقة ومقتطفات من المصادر المحددة إلى مزودي الخدمة؟ يُرسل استعلام البحث فقط إلى الفهارس العلمية.</string>
+    <string name="ac_allow">السماح مرة واحدة</string>
+    <string name="ac_stay_local">استخدام الجهاز فقط</string>
+    <string name="ac_mode_help">يعطي الوضع الهجين الأولوية للأدلة المحلية. كل طلب خارجي يحتاج إلى موافقتك.</string>
+</resources>

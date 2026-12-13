@@ -1,0 +1,17 @@
+<resources>
+    <string name="ac_agent">Agent académique</string>
+    <string name="ac_preferences">Préférences académiques</string>
+    <string name="ac_retry">Modifier et réessayer</string>
+    <string name="ac_rejected">Posez une question académique. Les commandes de fichiers et de mémoire sont indisponibles ici.</string>
+    <string name="ac_no_evidence">Aucun passage pertinent. Joignez une source ou choisissez une matière.</string>
+    <string name="ac_offline">Hors ligne</string>
+    <string name="ac_online">En ligne</string>
+    <string name="ac_hybrid">Hybride</string>
+    <string name="ac_local">Sur cet appareil</string>
+    <string name="ac_remote">Résultat externe · vérifier les sources</string>
+    <string name="ac_fallback">En ligne indisponible · résultats locaux</string>
+    <string name="ac_permission">Autoriser l’envoi de la question, de quatre messages récents au plus et d’extraits des sources aux fournisseurs configurés ? Les recherches bibliographiques transmettent uniquement la requête aux index scientifiques.</string>
+    <string name="ac_allow">Autoriser une fois</string>
+    <string name="ac_stay_local">Sur cet appareil uniquement</string>
+    <string name="ac_mode_help">Le mode hybride privilégie les sources locales. Chaque demande externe nécessite votre accord.</string>
+</resources>

@@ -1,0 +1,17 @@
+<resources>
+    <string name="ac_agent">Academic Agent</string>
+    <string name="ac_preferences">Academic preferences</string>
+    <string name="ac_retry">Edit and retry</string>
+    <string name="ac_rejected">Ask an academic question. File and thesis commands are unavailable here.</string>
+    <string name="ac_no_evidence">No supporting passage found. Attach a source or choose a subject.</string>
+    <string name="ac_offline">Offline</string>
+    <string name="ac_online">Online</string>
+    <string name="ac_hybrid">Hybrid</string>
+    <string name="ac_local">On device</string>
+    <string name="ac_remote">External result · check against sources</string>
+    <string name="ac_fallback">Online unavailable · local results</string>
+    <string name="ac_permission">Allow this question, up to four recent messages and excerpts from selected sources to reach your configured providers? Paper searches send only the query to scientific indexes.</string>
+    <string name="ac_allow">Allow once</string>
+    <string name="ac_stay_local">Use only this device</string>
+    <string name="ac_mode_help">Hybrid uses local evidence first. External help requires permission for each request.</string>
+</resources>
