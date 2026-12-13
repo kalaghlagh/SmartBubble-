@@ -38,7 +38,7 @@ object AiHttp {
 
     /** LLM responses (especially documents) can take minutes; keep timeouts generous but bounded. */
     val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        OkHttpClient.Builder().addInterceptor(com.example.academic.NetworkBoundary)
             .connectTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
             .readTimeout(300, TimeUnit.SECONDS)

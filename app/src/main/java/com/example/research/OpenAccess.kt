@@ -13,7 +13,7 @@ import okio.ByteString.Companion.encodeUtf8
 
 /** A user-requested, direct open PDF only. No provider credentials, cookies, redirects or LAN access. */
 object OpenAccess {
-    private val client = OkHttpClient.Builder().callTimeout(35,TimeUnit.SECONDS)
+    private val client = OkHttpClient.Builder().addInterceptor(com.example.academic.NetworkBoundary).callTimeout(35,TimeUnit.SECONDS)
         .followRedirects(false).retryOnConnectionFailure(false)
         .dns(object : Dns {
             override fun lookup(hostname: String): List<InetAddress> {

@@ -72,8 +72,35 @@ class BrainController(private val context: Context, private val scope: Coroutine
         edit(entry ?: seed.copy(id = java.util.UUID.randomUUID().toString()))
     }
 
-    fun edit(next: ResearchSession) {
+    private data class OutlineState(val rows: List<Branch>, val proposals: List<Branch>, val branch: String?)
+    private fun ResearchSession.outlineState() = OutlineState(outline,proposed,branchId)
+    private val past = androidx.compose.runtime.mutableStateListOf<OutlineState>()
+    private val future = androidx.compose.runtime.mutableStateListOf<OutlineState>()
+    val canUndo get() = past.isNotEmpty()
+    val canRedo get() = future.isNotEmpty()
+
+    fun restoreOutline(redo: Boolean) {
+        val s = current ?: return
+        if (busy) return
+        val from = if (redo) future else past
+        val to = if (redo) past else future
+        if (from.isEmpty()) return
+        val frame = from.removeAt(from.lastIndex)
+        to.add(s.outlineState())
+        edit(s.copy(outline=frame.rows,proposed=frame.proposals,branchId=frame.branch),false)
+    }
+
+    fun edit(next: ResearchSession, record: Boolean = true) {
         if (next.project != seed.project || (current != null && current?.id != next.id)) return
+        val before = current
+        if (before?.id != next.id) {
+            past.clear()
+            future.clear()
+        } else if (record && before.outlineState() != next.outlineState()) {
+            past.add(before.outlineState())
+            if (past.size > 40) past.removeAt(0)
+            future.clear()
+        }
         val updated = next.copy(updated = System.currentTimeMillis())
         if (updated.id == current?.id && updated.evidence != current?.evidence) retry = null
         current = updated

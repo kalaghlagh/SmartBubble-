@@ -609,17 +609,86 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    private val academicPrefs = context.getSharedPreferences("academic", 0)
+    val indexing = MutableStateFlow<String?>(null)
+    private var indexingJob: Job? = null
+    fun cancelIndex() { indexingJob?.cancel() }
+
+    fun indexSource(item: Membership) {
+        if (indexingJob?.isActive == true) return
+        indexingJob = viewModelScope.launch {
+            indexing.value = item.documentId
+            try {
+                withContext(Dispatchers.IO) {
+                    val ref = agent.files.resolve("library:" + item.documentId)
+                    require(ref.sizeBytes <= com.example.agent.files.AgentFileAccess.MAX_SOURCE_BYTES)
+                    val pages = if (ref.document?.fileType.equals("PDF", true)) {
+                        extractionEngine.extract(
+                            listOf(com.example.extraction.ExtractionSource(Uri.fromFile(ref.file), true)),
+                            OcrLanguage.fromCode(ocrLanguage.value), appLanguage.value
+                        ) { _, _ -> }.pages.mapIndexed { i, page ->
+                            Page((i+1).toString(), com.example.extraction.ExtractionText.page(page),
+                                page.confidence?.toDouble() ?: 1.0)
+                        }
+                    } else listOf(Page("", agent.files.read(ref).text))
+                    val version = digest(*pages.map { it.text }.toTypedArray())
+                    if (version != item.version) {
+                        val facts = Knowledge.extract(item, version, pages, appLanguage.value)
+                        require(facts.isNotEmpty())
+                        database.academicDao().replace(item, version, facts)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _snackBarMessage.value = str(R.string.ac_error)
+            } finally {
+                indexing.value = null
+            }
+        }
+    }
+
+    val academicSubject = MutableStateFlow("")
+    private var enrichmentJob: Job? = null
+    fun propose(source: Fact, consent: Boolean) {
+        if (!consent || mode.value == IntelligenceMode.OFFLINE || !hasAcademicNetwork() ||
+            enrichmentJob?.isActive == true || !source.supported || source.status != "EXTRACTED") return
+        enrichmentJob = viewModelScope.launch {
+            try {
+                val dao = database.academicDao()
+                val response = agent.turnClient {}.second.complete(com.example.ai.providers.AiRequest(
+                    system = Enrichment.instruction, maxOutputTokens = 400,
+                    messages = listOf(com.example.ai.providers.AiMessage(com.example.ai.providers.AiRole.USER, source.excerpt))
+                )).text
+                ensureActive()
+                database.withTransaction {
+                    val facts = dao.facts(source.subjectId)
+                    require(source in facts)
+                    val proposal = requireNotNull(Enrichment.validate(response,source,facts))
+                    dao.insert(listOf(proposal))
+                }
+                _snackBarMessage.value = str(R.string.ac_pending)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _snackBarMessage.value = str(R.string.ac_rejected_proposal)
+            }
+        }
+    }
+
+    val academicPrefs = context.getSharedPreferences("academic", 0)
     private val mode = MutableStateFlow(IntelligenceMode.entries.firstOrNull {
         it.name == academicPrefs.getString("mode", null)
     } ?: IntelligenceMode.HYBRID)
     val intelligenceMode = mode.asStateFlow()
+    init { NetworkBoundary.select(mode.value) }
     val dictatedText = MutableStateFlow<String?>(null)
 
     fun setIntelligenceMode(next: IntelligenceMode) {
         if (next != mode.value) {
             cancelGeneration()
             stopVoiceConversation()
+            enrichmentJob?.cancel()
+            NetworkBoundary.select(next)
             mode.value = next
             academicPrefs.edit().putString("mode", next.name).apply()
         }
@@ -639,6 +708,7 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
         val id = _currentSessionId.value
         val selected = agent.state.value.selected
         val requestedMode = mode.value
+        val subject = academicSubject.value
         val started = launchChatOperation(id) {
             try {
                 val history = database.chatDao().getRecentMessagesForSession(id, 4)
@@ -652,10 +722,21 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
                     database.chatDao().insertMessage(ChatMessageEntity(UUID.randomUUID().toString(), id, true, text))
                     conversations.updateLastMessage(id, text.take(60))
                 }
+                val local = if (subject.isBlank()) emptyList() else withContext(Dispatchers.Default) {
+                    val dao = database.academicDao()
+                    val terms = searchTerms(text)
+                    val rows = if (terms.isBlank() || Regex("summari|résum|تلخيص|لخص",RegexOption.IGNORE_CASE).containsMatchIn(text))
+                        Learning.compose(dao.facts(subject),Length.STANDARD).passages
+                    else Reasoning(dao.search(subject,terms)).evidence
+                    rows.take(8).map { fact ->
+                        val title = database.documentDao().getDocumentById(fact.documentId)?.title.orEmpty()
+                        (title + " " + fact.locator) to fact.excerpt
+                    }
+                }
                 val sources = selected.map { ref ->
                     val file = agent.files.resolve(ref.fileId)
                     ref.title to agent.files.read(file, 30000).text
-                }
+                } + local
                 val academic = AcademicAgent(
                     remote = { prompt ->
                         val (_, client) = agent.turnClient {}
@@ -753,7 +834,7 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
      * picker's temporary permission is not needed afterwards). [forAgent]: the imported files are
      * also attached to the next Agent request.
      */
-    fun importFilesToLibrary(uris: List<Uri>, forAgent: Boolean = false) {
+    fun importFilesToLibrary(uris: List<Uri>, forAgent: Boolean = false, subjectId: String? = null) {
         if (uris.isEmpty()) return // picker cancelled
         viewModelScope.launch {
             _importing.value = true
@@ -762,6 +843,9 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
                 for (uri in uris.take(MAX_IMPORT_FILES)) {
                     val outcome = libraryImporter.import(displayNameOf(uri)) { context.contentResolver.openInputStream(uri) }
                     outcomes += outcome
+                    if (subjectId != null) outcome.document?.let {
+                        database.academicDao().attach(Membership(subjectId, it.id))
+                    }
                     if (forAgent) outcome.document?.let { d -> agent.select(com.example.agent.core.LibraryRef(d.id, d.title, d.fileType)) }
                 }
             } catch (e: CancellationException) {
@@ -1669,6 +1753,7 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
 
     /** Real connection test: an authenticated request that also verifies the configured model. */
     fun testProviderConnection(provider: ProviderEntity) {
+        if (mode.value == IntelligenceMode.OFFLINE) { _snackBarMessage.value = str(R.string.ac_offline); return }
         if (provider.id in _testingProviderIds.value) return
         viewModelScope.launch {
             _testingProviderIds.value = _testingProviderIds.value + provider.id
@@ -1697,6 +1782,7 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
      * the field is empty). Only the provider being configured is contacted.
      */
     fun loadProviderModels(type: AiProviderType, baseUrl: String, apiKey: String, providerId: String?) {
+        if (mode.value == IntelligenceMode.OFFLINE) { _snackBarMessage.value = str(R.string.ac_offline); return }
         modelCatalogJob?.cancel()
         _modelCatalog.value = ModelCatalogUiState(loading = true, type = type)
         modelCatalogJob = viewModelScope.launch {
@@ -1852,7 +1938,6 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
         scanJob = viewModelScope.launch {
             _isScanning.value = true
             _scanProgress.value = str(R.string.recognizing_text)
-            setNavTab(AppNavTab.CHAT)
             try {
                 val extracted = extractionEngine.extract(
                     listOf(com.example.extraction.ExtractionSource(Uri.fromFile(file), isPdf = true)),

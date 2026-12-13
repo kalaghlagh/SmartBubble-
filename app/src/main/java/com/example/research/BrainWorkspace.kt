@@ -80,10 +80,10 @@ fun BrainWorkspace(b: BrainController) {
         return
     }
     val net = remember { context.getSystemService(ConnectivityManager::class.java) }
-    var online by remember { mutableStateOf(true) }
+    var online by remember { mutableStateOf(false) }
     LaunchedEffect(net) {
         while (true) {
-            online = net?.getNetworkCapabilities(net.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+            online = !com.example.academic.NetworkBoundary.offline && net?.getNetworkCapabilities(net.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
             delay(3000)
         }
     }
@@ -290,6 +290,7 @@ private fun Sources(b: BrainController, s: ResearchSession, online: Boolean) {
             }
             if (tools) {
                 Field(R.string.rb_find,find) { find = it }
+                EvidenceMatrix(s)
                 ReferenceTools(b,s)
             }
         }
@@ -668,7 +669,9 @@ private fun Outline(b: BrainController,s: ResearchSession,online: Boolean) {
     val state by b.thesis.state.collectAsState()
     val doc = state.snapshot.takeIf { s.project != null && s.project == state.projectId }
     val rows = s.outline
-    var collapsed by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val collapsed = s.collapsed
+    val numbering = remember(rows) { numbers(rows) }
+    var requirements by rememberSaveable(s.id) { mutableStateOf(false) }
     val visible = remember(rows,collapsed) {
         var hiddenBelow = Int.MAX_VALUE
         rows.indices.filter { index ->
@@ -681,7 +684,6 @@ private fun Outline(b: BrainController,s: ResearchSession,online: Boolean) {
     }
     var title by rememberSaveable { mutableStateOf("") }
     var confirm by remember { mutableStateOf(false) }
-    val ctx = LocalContext.current
     if (confirm) AlertDialog(onDismissRequest = { confirm = false },title = { Text(str(R.string.rb_transfer)) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(str(if (doc == null) R.string.rb_new_hint else R.string.rb_append_hint))
@@ -694,6 +696,13 @@ private fun Outline(b: BrainController,s: ResearchSession,online: Boolean) {
     LazyColumn(Modifier.fillMaxSize(),verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             if (s.topic.isNotBlank()) Text(s.topic,style = MaterialTheme.typography.titleMedium)
+            Text(listOf(s.level.name,s.language,s.discipline).filter(String::isNotBlank).joinToString(" · "))
+            FlowRow {
+                Action(R.string.rb_rules) { requirements = !requirements }
+                Action(R.string.thesis_undo,b.canUndo && !b.busy) { b.restoreOutline(false) }
+                Action(R.string.thesis_redo,b.canRedo && !b.busy) { b.restoreOutline(true) }
+            }
+            if (requirements) Field(R.string.rb_rules,s.requirements) { b.edit(s.copy(requirements=it)) }
             if (doc != null) {
                 val numbers = ThesisStructure.numbering(doc)
                 Text(doc.outline(false).joinToString("\n") { ThesisStructure.displayTitle(it.first,numbers,doc.meta.language) })
@@ -741,28 +750,35 @@ private fun Outline(b: BrainController,s: ResearchSession,online: Boolean) {
             val row = rows[i]
             val range = Transfer.range(rows,i)
             var editing by remember { mutableStateOf(false) }
+            var draft by remember(row.title) { mutableStateOf(row.title) }
             Row(Modifier.fillMaxWidth().padding(start = (row.depth*16).dp),verticalAlignment = Alignment.CenterVertically) {
                 if (range.last > i) {
                     val folded = row.id in collapsed
-                    IconButton({ collapsed = if (folded) collapsed - row.id else collapsed + row.id },
+                    IconButton({ b.edit(s.copy(collapsed = if (folded) collapsed - row.id else collapsed + row.id)) },
                         Modifier.testTag("research_fold_$i")) {
                         Icon(if (folded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
                             str(if (folded) R.string.thesis_expand else R.string.thesis_collapse))
                     }
                 } else Spacer(Modifier.width(12.dp))
+                Text(numbering[i], Modifier.padding(end = 8.dp),style = MaterialTheme.typography.labelLarge)
                 Box(Modifier.weight(1f)) {
-                    if (editing) Field(listOf(R.string.rb_chapter,R.string.rb_section,R.string.rb_sub)[row.depth],row.title) { name ->
-                        b.edit(s.copy(outline = rows.map { if (it.id == row.id) it.copy(title = name.take(220)) else it }))
+                    if (editing) Field(listOf(R.string.rb_chapter,R.string.rb_section,R.string.rb_sub)[row.depth],draft) { name ->
+                        draft = name.take(220)
                     } else Text(row.title,style = if (row.depth == 0) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge)
                 }
-                if (editing) IconButton({ editing = false }) { Icon(Icons.Default.Check,str(R.string.rb_save)) }
+                if (editing) IconButton({
+                    b.edit(s.copy(outline = rows.map { if (it.id == row.id) it.copy(title=draft.trim()) else it }))
+                    editing = false
+                },enabled=draft.isNotBlank()) { Icon(Icons.Default.Check,str(R.string.rb_save)) }
                 else Options {
                     Action(R.string.rb_edit) { editing = true }
                     Action(R.string.rb_up) { b.edit(s.copy(outline = Transfer.move(rows,i,false))) }
                     Action(R.string.rb_down) { b.edit(s.copy(outline = Transfer.move(rows,i,true))) }
                     if (row.depth < 2) Action(R.string.rb_child) {
-                        collapsed = collapsed - row.id
-                        b.edit(s.copy(outline = rows.toMutableList().apply { add(range.last+1,Branch(ctx.getString(R.string.rb_section),row.depth+1)) }))
+                        val heading = when(s.language) { "ar" -> "قسم"; else -> "Section" }
+                        b.edit(s.copy(collapsed = collapsed - row.id,outline = rows.toMutableList().apply {
+                            add(range.last+1,Branch(heading,row.depth+1))
+                        }))
                     }
                     Action(R.string.rb_generate,online && !b.busy) { b.prepare(Goal.OUTLINE,row.title,row.id) }
                     Action(R.string.rb_remove) { b.edit(s.copy(outline = rows.filterIndexed { j,_ -> j !in range })) }

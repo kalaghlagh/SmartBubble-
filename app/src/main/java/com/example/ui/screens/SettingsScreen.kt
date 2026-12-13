@@ -195,6 +195,13 @@ fun SettingsScreen(
             }
 
             // Section: Smart Templates (Auto Format, document language and format, defaults)
+            item {
+                var show by remember { mutableStateOf(false) }
+                OutlinedButton(onClick = { show = true },modifier=Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.ac_preferences))
+                }
+                if (show) com.example.academic.AcademicOptions(viewModel) { show = false }
+            }
             item { SmartTemplatesSettingsCard(viewModel) }
 
             // Section: Preferences Card (Language, Theme, About)

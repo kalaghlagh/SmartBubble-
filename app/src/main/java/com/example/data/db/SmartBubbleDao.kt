@@ -25,7 +25,7 @@ interface DocumentDao {
     @Query("SELECT COUNT(*) FROM documents")
     fun getDocumentCount(): Flow<Int>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @androidx.room.Upsert
     suspend fun insertDocument(doc: DocumentEntity)
 
     @Update

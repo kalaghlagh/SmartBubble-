@@ -47,3 +47,34 @@ thesis workspace. Retain the extraction, OOXML, PaddleOCR, export and review pat
   added explicit per-turn consent and on-device recognition, and redirected thesis editing to
   its own workspace. AcademicAgentTest and ExampleRobolectricTest passed. Additional isolation
   tests for subsequent integrations and device validation are pending.
+
+### Integration checkpoint
+
+* Branch `feature/academic-intelligence-2`. The first push was `ca6702b11c06ab97ffb960480dc89ad308ef2d42`.
+  [Run 127](https://github.com/kalaghlagh/SmartBubble-/actions/runs/49121602506) finished red.
+  Debug, unit, Android 16 and lint steps succeeded. API 34 reported a failing test.
+  No signed release. The legacy job exposes no failing method via Checks. Current and previous
+  failed device reports will be summarized by the workflow using class and method names only.
+* Phase 2–4. Room 9 adds subject links, fact provenance, FTS4, exposures, activity records
+  and dependencies. Production v8 upgrade, subject isolation, document updates, detachment and
+  cascading deletion passed in Robolectric. Only explicit edges support bounded traversal.
+  Conversion and equation support is limited to the allowlist in Reasoning.kt.
+* Phase 5–8. Extractive composition, procedural assessment, beta posterior, SM-2 intervals
+  and manual review of verbatim provider span proposals are connected. No automated essay grading,
+  no downloaded rules. A seeded 17-fact JVM fixture generated 2,000 attempts, 117 accepted,
+  1,883 rejected including 401 exact or normalized and 62 semantic duplicates, in 25 ms.
+  Objective counts were 31 recall, 13 understanding and 73 application. No higher-order claims.
+  Family counts were GAP 3, MATCH_RELATION 1, IDENTIFY 8, BOOLEAN 10, CORRECT 1, SHORT 2,
+  NUMERICAL 30, DETECT 7, REVERSE 2, CLASSIFY 2, FORMULA 29, CARD 2, MATCH_DEFINITION 4,
+  MULTI 12, ORDER 1, COMPARE 1, CONVERT 2. Separate focused tests exercised all 20 renderers.
+  This small synthetic fixture does not establish real-world educational validity.
+* Phase 9–10. Library study panels, resumable exams, subject context, outline edits, undo/redo,
+  numbering, saved expansion and local evidence comparison are integrated. First local integration
+  built both debug APKs. Of 708 JVM tests, 700 passed, 7 skipped and 1 failed. The outline title
+  had absorbed its number in a single text node. Split the two nodes and rerun the unmodified test.
+* Remaining work includes phone integration, teaching, research data analysis, bounded plans,
+  full regression checks, CI diagnosis and release evidence. Physical phone validation is pending.
+* The unchanged three-test Research Brain suite then passed, as did the new academic tests,
+  including close/reopen across an exam and offline transport isolation. The device APK compiled.
+  Local lint crashed inside the Kotlin analysis framework while the working tree was being edited.
+  Re-run against a stable tree with stack traces. No checks or detectors disabled.

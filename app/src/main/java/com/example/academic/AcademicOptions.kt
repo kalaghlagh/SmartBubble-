@@ -14,6 +14,10 @@ import com.example.ui.SmartBubbleViewModel
 @Composable
 fun AcademicOptions(vm: SmartBubbleViewModel, close: () -> Unit) {
     val mode by vm.intelligenceMode.collectAsState()
+    val prefs = vm.academicPrefs
+    var count by remember { mutableStateOf(prefs.getString("count","10") ?: "10") }
+    var length by remember { mutableIntStateOf(prefs.getInt("length",1)) }
+    var enrich by remember { mutableStateOf(prefs.getBoolean("enrich",false)) }
     AlertDialog(
         onDismissRequest = close,
         title = { Text(stringResource(R.string.ac_preferences)) },
@@ -28,6 +32,16 @@ fun AcademicOptions(vm: SmartBubbleViewModel, close: () -> Unit) {
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+                Choose(labels(R.string.ac_length),length) {
+                    length = it
+                    prefs.edit().putInt("length",it).apply()
+                }
+                Field(count,R.string.ac_number) {
+                    count = it.take(3)
+                    if ((count.toIntOrNull() ?: 0) in 1..100) prefs.edit().putString("count",count).apply()
+                }
+                FilterChip(enrich, { enrich = !enrich; prefs.edit().putBoolean("enrich",enrich).apply() },
+                    { Text(stringResource(R.string.ac_enrich)) },enabled=mode!=IntelligenceMode.OFFLINE)
             }
         },
         confirmButton = { TextButton(onClick = close) { Text(stringResource(R.string.action_ok)) } }

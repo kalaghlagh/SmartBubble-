@@ -92,6 +92,24 @@ fun ChatScreen(
         }
     }
     if (options) AcademicOptions(viewModel) { options = false }
+    val subjects by remember { viewModel.database.academicDao().subjects() }.collectAsState(emptyList())
+    val active = subjects.filterNot { it.archived }
+    val subjectId by viewModel.academicSubject.collectAsState()
+    val subject = active.find { it.id == subjectId }
+    var study by remember(currentSessionId) { mutableIntStateOf(-1) }
+    if (study >= 0) {
+        if (subject != null) StudyWorkspace(viewModel,subject,study) { study = -1 }
+        else AlertDialog(onDismissRequest = { study = -1 },title = { Text(stringResource(R.string.ac_choose)) },
+            text = {
+                if (active.isEmpty()) Text(stringResource(R.string.ac_no_context))
+                else Choose(listOf(stringResource(R.string.ac_none))+active.map { it.name },0) {
+                    viewModel.academicSubject.value = active.getOrNull(it-1)?.id.orEmpty()
+                }
+            },confirmButton = { TextButton(onClick = {
+                study = -1
+                viewModel.setNavTab(com.example.ui.AppNavTab.LIBRARY)
+            }) { Text(stringResource(R.string.ac_subjects)) } })
+    }
     val inputMessage = inputField.text
     var askConsent by remember(currentSessionId, mode, agentState.selected) { mutableStateOf(false) }
     fun send(allowOnce: Boolean) {
@@ -362,6 +380,12 @@ fun ChatScreen(
                 }
             }
 
+            if (active.isNotEmpty()) Actions {
+                Choose(listOf(stringResource(R.string.ac_none))+active.map { it.name },active.indexOfFirst { it.id == subjectId }+1) {
+                    viewModel.academicSubject.value = active.getOrNull(it-1)?.id.orEmpty()
+                }
+                if (subject != null) Action(R.string.ac_learn) { study = 0 }
+            }
             // Messages List
             LazyColumn(
                 state = listState,
@@ -372,6 +396,20 @@ fun ChatScreen(
                 contentPadding = PaddingValues(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                if (messages.isEmpty()) item {
+                    val papers = stringResource(R.string.ac_papers)
+                    val prompts = labels(R.string.ac_actions)
+                    Actions {
+                        prompts.forEachIndexed { i,prompt ->
+                            OutlinedButton(onClick = {
+                                if (i == 5 || (i in 0..1 && agentState.selected.isNotEmpty())) {
+                                    val draft = if (i == 5) "$papers: " else "$prompt "
+                                    inputField = TextFieldValue(draft,TextRange(draft.length))
+                                } else study = i
+                            }) { Text(prompt) }
+                        }
+                    }
+                }
                 items(messages, key = { it.id }) { msg ->
 
                     ChatBubbleItem(
