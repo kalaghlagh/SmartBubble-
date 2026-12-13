@@ -23,6 +23,7 @@ fun AcademicOptions(vm: SmartBubbleViewModel, close: () -> Unit) {
         title = { Text(stringResource(R.string.ac_preferences)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                ProfileOptions(vm)
                 Text(stringResource(R.string.ac_mode_help))
                 IntelligenceMode.entries.forEach { option ->
                     FilterChip(

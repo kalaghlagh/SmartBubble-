@@ -63,6 +63,15 @@ class AssessmentTest {
         assertEquals(1.0,exam.answer(q.answer,0).score(0),0.0)
     }
 
+    @Test fun rejectsMixedSubjectsAndAmbiguousKeys() = runBlocking {
+        val facts = sources()
+        val mixed = facts + facts.first().copy(subjectId="another")
+        assertTrue(runCatching { engine.compose(mixed,emptyList(),ExamSpec()) }.isFailure)
+        val ambiguous = Knowledge.extract(Membership("s","d"),"v",listOf(
+            Page("5","Copper is a type of metal. Iron is a type of metal.")),"en")
+        assertTrue(engine.compose(ambiguous,emptyList(),ExamSpec(families=setOf(Family.IDENTIFY))).selected.isEmpty())
+    }
+
     @Test fun candidateStress() = runBlocking {
         val facts = sources()
         val start = System.nanoTime()

@@ -18,6 +18,15 @@ import java.util.UUID
 class AcademicDeviceTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
+    private fun capture(name: String) {
+        ui.waitForIdle()
+        val instrument = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        val dir = java.io.File(instrument.targetContext.getExternalFilesDir(null), "thesis-device").apply { mkdirs() }
+        val image = instrument.uiAutomation.takeScreenshot() ?: return
+        java.io.File(dir, "$name.png").outputStream().use { image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        image.recycle()
+    }
+
     @Test fun libraryLessonUsesSourceAndRetainsNavigation() {
         val vm = ViewModelProvider(ui.activity)[SmartBubbleViewModel::class.java]
         val dao = vm.database.academicDao()
@@ -37,10 +46,13 @@ class AcademicDeviceTest {
             ui.waitUntil(10000) { ui.onAllNodesWithText(subject.name).fetchSemanticsNodes().isNotEmpty() }
             ui.onNodeWithText(subject.name).performScrollTo().performClick()
             ui.waitUntil(10000) { ui.onAllNodesWithTag("subject_learn").fetchSemanticsNodes().isNotEmpty() }
+            ui.onNodeWithTag("subject_tools").performScrollTo().assertIsDisplayed()
+            capture("academic-subject")
             ui.onNodeWithTag("subject_learn").performScrollTo().performClick()
             ui.onNodeWithTag("start_study").performScrollTo().performClick()
             ui.waitUntil(10000) { ui.onAllNodesWithText(content).fetchSemanticsNodes().isNotEmpty() }
             ui.onNodeWithText(content).performScrollTo().assertIsDisplayed()
+            capture("academic-lesson")
         } finally {
             runBlocking {
                 dao.remove(subject)

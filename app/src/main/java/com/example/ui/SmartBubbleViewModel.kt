@@ -647,6 +647,7 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    val openSubjectLibrary = MutableStateFlow(false)
     val academicSubject = MutableStateFlow("")
     private var enrichmentJob: Job? = null
     fun propose(source: Fact, consent: Boolean) {
@@ -676,6 +677,7 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     val academicPrefs = context.getSharedPreferences("academic", 0)
+    val academicRole = MutableStateFlow(AcademicRole.entries.getOrElse(academicPrefs.getInt("role",0)) { AcademicRole.STUDENT })
     private val mode = MutableStateFlow(IntelligenceMode.entries.firstOrNull {
         it.name == academicPrefs.getString("mode", null)
     } ?: IntelligenceMode.HYBRID)
@@ -844,7 +846,14 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
                     val outcome = libraryImporter.import(displayNameOf(uri)) { context.contentResolver.openInputStream(uri) }
                     outcomes += outcome
                     if (subjectId != null) outcome.document?.let {
-                        database.academicDao().attach(Membership(subjectId, it.id))
+                        val link = Membership(subjectId,it.id)
+                        val dao = database.academicDao()
+                        dao.attach(link)
+                        if (academicPrefs.getBoolean("autoIndex",false)) {
+                            indexingJob?.join()
+                            dao.membership(subjectId,it.id)?.let(::indexSource)
+                            indexingJob?.join()
+                        }
                     }
                     if (forAgent) outcome.document?.let { d -> agent.select(com.example.agent.core.LibraryRef(d.id, d.title, d.fileType)) }
                 }

@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -65,10 +66,12 @@ fun Subjects(vm: SmartBubbleViewModel) {
             Text("+ " + stringResource(R.string.ac_name))
         } }
         items(subjects, key = { it.id }) { item ->
-            OutlinedCard(onClick = { selected = item.id }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
-                    Text(item.name, style = MaterialTheme.typography.titleMedium)
-                    Text(listOf(item.year, item.semester).filter(String::isNotBlank).joinToString(" · "))
+                    Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { selected = item.id }) {
+                        Text(item.name, style = MaterialTheme.typography.titleMedium)
+                        Text(listOf(item.year, item.semester).filter(String::isNotBlank).joinToString(" · "))
+                    }
                     Actions {
                         Action(R.string.ac_edit) { edit = item }
                         Action(if (item.archived) R.string.ac_restore else R.string.ac_archive) {
@@ -136,6 +139,7 @@ private fun SubjectPage(vm: SmartBubbleViewModel, subject: Subject, back: () -> 
             Text(subject.name, style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.ac_count, count))
             StudyActions(vm,subject)
+            SubjectTools(vm,subject)
             Actions {
                 Action(if (add) R.string.ac_cancel else R.string.ac_add) { add = !add; query = "" }
                 Action(R.string.ac_import) { picker.launch(arrayOf("*/*")) }

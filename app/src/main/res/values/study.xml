@@ -1,0 +1,36 @@
+<resources>
+    <string name="study_roles">Student · Teacher · Researcher</string>
+    <string name="study_tools">Subject tools</string>
+    <string name="study_lecture">Lecture notes</string>
+    <string name="study_studytext">Review the transcript or shared text</string>
+    <string name="study_import_audio">Open recording</string>
+    <string name="study_record">Record audio</string>
+    <string name="study_dictate">Dictate notes on device</string>
+    <string name="study_audio_help">Use headphones to review a recording. Import a UTF-8 transcript or dictate live if on-device speech is available. Audio files are not transcribed automatically.</string>
+    <string name="study_play">Play</string>
+    <string name="study_pause">Pause</string>
+    <string name="study_stop">Stop</string>
+    <string name="study_transcript">Import transcript</string>
+    <string name="study_save_notes">Save and index notes</string>
+    <string name="study_share">Open shared material</string>
+    <string name="study_bubble">Academic Bubble</string>
+    <string name="study_bubble_help">Show the Agent shortcut as an Android conversation notification. Floating display depends on system bubble settings.</string>
+    <string name="study_storage">Local storage (MiB)</string>
+    <string name="study_index_auto">Index new subject imports</string>
+    <string name="study_studio">Teaching Studio</string>
+    <string name="study_lab">Research Data Lab</string>
+    <string name="study_pilot">Academic Autopilot</string>
+    <string name="study_goals">Exam preparation · Study a subject · Review lectures · Literature review · Research plan · Teaching materials</string>
+    <string name="study_steps">Identify concepts · Review evidence · Check prerequisites · Compare sources · Prepare questions · Review mistakes · Outline a lesson</string>
+    <string name="study_objective">Learning objective</string>
+    <string name="study_rubric">Grading rubric (teacher review)</string>
+    <string name="study_bank">Saved teaching resources</string>
+    <string name="study_key">Answer key</string>
+    <string name="study_draft">Editable draft</string>
+    <string name="study_export">Export</string>
+    <string name="study_data_open">Open CSV or XLSX</string>
+    <string name="study_columns">Column · paired column</string>
+    <string name="study_metrics">Valid · Missing · Mean · Median · Sample SD · Minimum · Maximum · Pearson r · Paired rows</string>
+    <string name="study_plots">Histogram · Frequency · Scatter · Table</string>
+    <string name="study_assumptions">First sheet, header row, up to 5000 rows and 60 columns. Blank cells excluded. Pearson uses complete numeric pairs. Correlation does not imply causation. Charts show up to 30 categories or 500 points.</string>
+</resources>

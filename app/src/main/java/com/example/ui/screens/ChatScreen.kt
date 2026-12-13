@@ -7,6 +7,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
@@ -87,11 +89,13 @@ fun ChatScreen(
     var inputField by remember(currentSessionId) { mutableStateOf(TextFieldValue("")) }
     LaunchedEffect(dictated) {
         dictated?.let {
-            inputField = TextFieldValue(it, TextRange(it.length))
+            val updated = listOf(inputField.text, it).filter(String::isNotBlank).joinToString("\n")
+            inputField = TextFieldValue(updated, TextRange(updated.length))
             viewModel.dictatedText.value = null
         }
     }
     if (options) AcademicOptions(viewModel) { options = false }
+    val role by viewModel.academicRole.collectAsState()
     val subjects by remember { viewModel.database.academicDao().subjects() }.collectAsState(emptyList())
     val active = subjects.filterNot { it.archived }
     val subjectId by viewModel.academicSubject.collectAsState()
@@ -107,11 +111,12 @@ fun ChatScreen(
                 }
             },confirmButton = { TextButton(onClick = {
                 study = -1
+                viewModel.openSubjectLibrary.value = true
                 viewModel.setNavTab(com.example.ui.AppNavTab.LIBRARY)
             }) { Text(stringResource(R.string.ac_subjects)) } })
     }
     val inputMessage = inputField.text
-    var askConsent by remember(currentSessionId, mode, agentState.selected) { mutableStateOf(false) }
+    var askConsent by remember(currentSessionId, mode, agentState.selected, subjectId, inputMessage) { mutableStateOf(false) }
     fun send(allowOnce: Boolean) {
         askConsent = false
         when (viewModel.sendMessage(inputMessage, allowOnce)) {
@@ -380,11 +385,15 @@ fun ChatScreen(
                 }
             }
 
-            if (active.isNotEmpty()) Actions {
+            if (active.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Choose(listOf(stringResource(R.string.ac_none))+active.map { it.name },active.indexOfFirst { it.id == subjectId }+1) {
                     viewModel.academicSubject.value = active.getOrNull(it-1)?.id.orEmpty()
                 }
-                if (subject != null) Action(R.string.ac_learn) { study = 0 }
+                if (subject != null) {
+                    Action(R.string.ac_learn) { study = 0 }
+                    SubjectTools(viewModel,subject)
+                }
             }
             // Messages List
             LazyColumn(
@@ -400,7 +409,8 @@ fun ChatScreen(
                     val papers = stringResource(R.string.ac_papers)
                     val prompts = labels(R.string.ac_actions)
                     Actions {
-                        prompts.forEachIndexed { i,prompt ->
+                        role.actions.forEach { i ->
+                            val prompt = prompts[i]
                             OutlinedButton(onClick = {
                                 if (i == 5 || (i in 0..1 && agentState.selected.isNotEmpty())) {
                                     val draft = if (i == 5) "$papers: " else "$prompt "
@@ -536,7 +546,9 @@ fun ChatScreen(
                         // Send Button
                         IconButton(
                             onClick = {
-                                if (mode == IntelligenceMode.OFFLINE || inputMessage.startsWith("/")) send(false)
+                                val activity = AcademicAgent.studyIntent(inputMessage)
+                                if (activity != null && agentState.selected.isEmpty()) study = activity
+                                else if (mode == IntelligenceMode.OFFLINE || !AcademicAgent.accepts(inputMessage)) send(false)
                                 else askConsent = true
                             },
                             modifier = Modifier

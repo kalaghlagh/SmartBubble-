@@ -52,11 +52,20 @@ class Assessment(private val boolean: List<String>) {
 
     suspend fun compose(facts: List<Fact>, history: List<Exposure>, spec: ExamSpec, budget: Int = 1200): Generation {
         require(spec.count in 1..100 && budget in 1..5000 && spec.families.isNotEmpty())
+        val subject = facts.firstOrNull()?.subjectId
+        require(facts.all { it.subjectId == subject } && (subject == null || history.all { it.subjectId == subject }))
         val random = Random(spec.seed)
         val safe = Reasoning(facts).evidence.filter { it.concept.isNotBlank() &&
             it.relation !in setOf("PASSAGE","TABLE","HEADING","EXAMPLE","LIST") && it.value.length in 1..240
         }.distinctBy { Triple(it.concept.lowercase(),it.relation,it.value.lowercase()) }.shuffled(random)
-        val groups = safe.groupBy { it.relation to it.language }
+        // Ambiguous completions cannot be marked wrong simply because a different
+        // source was chosen. Exclude non-unique edges before sampling peers.
+        val outgoing = safe.groupingBy { Triple(it.language,it.relation,normalize(it.concept)) }.eachCount()
+        val incoming = safe.groupingBy { Triple(it.language,it.relation,normalize(it.value)) }.eachCount()
+        val unique = safe.filter { it.relation in setOf("FORMULA","QUANTITY","SEQUENCE") ||
+            (outgoing[Triple(it.language,it.relation,normalize(it.concept))] == 1 &&
+             incoming[Triple(it.language,it.relation,normalize(it.value))] == 1) }
+        val groups = unique.groupBy { it.relation to it.language }
         val families = spec.families.sortedBy { it.ordinal }.shuffled(random)
         val previous = history.filter { !it.review }
         val seen = previous.mapTo(hashSetOf()) { it.fingerprint }
@@ -76,9 +85,9 @@ class Assessment(private val boolean: List<String>) {
         var attempts = 0
         for (i in 0 until budget) {
             currentCoroutineContext().ensureActive()
-            if (safe.isEmpty()) break
-            val f = safe[i % safe.size]
-            val family = families[(i % safe.size + i / safe.size) % families.size]
+            if (unique.isEmpty()) break
+            val f = unique[i % unique.size]
+            val family = families[(i % unique.size + i / unique.size) % families.size]
             attempts++
             if (review && (latest[f.concept]?.due ?: Long.MAX_VALUE) > now) continue
             val group = groups.getValue(f.relation to f.language)

@@ -5,6 +5,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AcademicAgentTest {
+    @Test fun studyNavigationCannotRunLegacyActions() {
+        assertEquals(2, AcademicAgent.studyIntent("Quiz me"))
+        assertEquals(4, AcademicAgent.studyIntent("Crée des fiches de révision"))
+        assertEquals(3, AcademicAgent.studyIntent("راجع أخطائي"))
+        assertNull(AcademicAgent.studyIntent("/format flashcards"))
+        assertNull(AcademicAgent.studyIntent("edit thesis chapter"))
+    }
     @Test fun offlineAndNoConsentNeverReachTransports() = runBlocking {
         val agent = AcademicAgent({ throw AssertionError("AI request") }, { throw AssertionError("Discovery request") })
         for (query in listOf("Explain energy", "articles: energy", "أبحاث: الطاقة")) {

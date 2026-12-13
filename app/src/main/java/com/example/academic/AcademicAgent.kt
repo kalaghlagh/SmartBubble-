@@ -35,6 +35,17 @@ class AcademicAgent(
             RegexOption.IGNORE_CASE
         )
         fun accepts(text: String) = text.isNotBlank() && text.length <= 24000 && !legacy.containsMatchIn(text.trim())
+        // Navigation only. The learner still chooses scope and starts the activity.
+        fun studyIntent(text: String): Int? {
+            if (!accepts(text)) return null
+            val request = text.trim().lowercase()
+            return when {
+                Regex("^(create |make |generate |crée |génère |أنشئ |اعمل )?(a |un |des )?(flashcards?|fiches de révision|بطاقات مراجعة)").containsMatchIn(request) -> 4
+                Regex("^(review my mistakes|revoir mes erreurs|راجع أخطائي|مراجعة أخطائي)").containsMatchIn(request) -> 3
+                Regex("^(quiz me|test me|practice exam|create a practice exam|examen blanc|teste.moi|اختبرني|اختبار تدريبي)").containsMatchIn(request) -> 2
+                else -> null
+            }
+        }
         private val papers = Regex("^(papers|articles|أبحاث)\\s*[:：]\\s*(.+)$", RegexOption.IGNORE_CASE)
         private val complex = Regex("compare|analy[sz]|explain|explique|قارن|حلل|اشرح", RegexOption.IGNORE_CASE)
     }

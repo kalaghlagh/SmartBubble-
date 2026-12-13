@@ -41,6 +41,13 @@ import java.util.*
 fun LibraryHome(viewModel: SmartBubbleViewModel, modifier: Modifier = Modifier) {
     val templatesTab by viewModel.libraryShowsTemplates.collectAsState()
     var subjects by rememberSaveable { mutableStateOf(false) }
+    val requested by viewModel.openSubjectLibrary.collectAsState()
+    LaunchedEffect(requested) {
+        if (requested) {
+            subjects = true
+            viewModel.openSubjectLibrary.value = false
+        }
+    }
     val current = if (subjects) 2 else if (templatesTab) 1 else 0
     LibraryOcr(viewModel)
     Column(modifier.fillMaxSize()) {

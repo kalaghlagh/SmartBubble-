@@ -27,6 +27,19 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: SmartBubbleViewModel by viewModels()
 
+    private var incoming by mutableStateOf<com.example.academic.SharedMaterial?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        receive(intent)
+    }
+
+    private fun receive(intent: Intent) {
+        if (intent.action == "com.example.SHOW_ACADEMIC") viewModel.setNavTab(AppNavTab.CHAT)
+        incoming = runCatching { com.example.academic.SharedMaterial.from(intent, "$packageName.fileprovider") }.getOrNull()
+    }
+
     override fun onStop() {
         super.onStop()
         // Never keep the microphone open or keep talking once the app is no longer visible.
@@ -39,6 +52,7 @@ class MainActivity : ComponentActivity() {
         com.example.diagnostics.CrashLog.install(this)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) receive(intent)
 
         setContent {
             val appLanguage by viewModel.appLanguage.collectAsState()
@@ -133,6 +147,9 @@ class MainActivity : ComponentActivity() {
                                 AppNavTab.SETTINGS -> SettingsScreen(viewModel = viewModel)
                             }
                         }
+                    }
+                    incoming?.let { item ->
+                        key(item) { com.example.academic.SharedReview(viewModel,item) { incoming = null } }
                     }
                     CrashReportDialog()
                 }
