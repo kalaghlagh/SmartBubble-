@@ -328,6 +328,7 @@ jobs:
           aapt2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2"
           badging="$("$aapt2" dump badging "$apk" | head -1)"
           echo "$badging"
+          "$(dirname "$aapt2")/apksigner" verify --verbose "$apk"
           echo "::notice title=Debug APK::$badging bytes=$(stat -c %s "$apk") sha256=$(sha256sum "$apk" | cut -d' ' -f1)"
           version="$(printf '%s' "$badging" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")"
           case "$version" in
@@ -583,6 +584,15 @@ jobs:
           keytool -printcert -jarfile "$aab" -rfc | openssl x509 -outform DER | sha256sum | grep -q "^$expected "
           echo "::notice title=Signed AAB::bytes=$(stat -c %s "$aab") sha256=$(sha256sum "$aab" | cut -d' ' -f1) certificate=$expected"
           echo "RELEASE_DIR=$out" >> "$GITHUB_ENV"
+
+      - name: Verify signed bundle identity
+        if: ${{ steps.signing.outputs.configured == 'true' }}
+        run: |
+          aab=app/build/outputs/bundle/release/app-release.aab
+          cache="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1"
+          aapt="$(find "$cache/com.android.tools.build/aapt2-proto" -name 'aapt2-proto-*.jar' | sort -V | tail -1)"
+          protobuf="$(find "$cache/com.google.protobuf/protobuf-java" -name 'protobuf-java-*.jar' | sort -V | tail -1)"
+          java -cp "$aapt:$protobuf" .github/scripts/VerifyBundle.java "$aab" com.aistudio.smartbubble.prod "$VERSION_CODE" "$VERSION_NAME"
 
       - name: Upload signed release artifacts
         if: ${{ steps.signing.outputs.configured == 'true' }}
