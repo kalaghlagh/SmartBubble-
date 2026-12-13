@@ -171,10 +171,10 @@ class ThesisRepository(
     }
 
     /** Creates a project with the suggested structure and its first revision. */
-    suspend fun createProject(meta: ThesisMeta, aiAssist: Boolean = true): String {
+    suspend fun createProject(meta: ThesisMeta, aiAssist: Boolean = true, outline: List<com.example.research.Branch> = emptyList()): String {
         val id = "thesis-" + UUID.randomUUID()
         val now = System.currentTimeMillis()
-        val sections = ThesisStructure.defaultSections(meta.language, meta.level)
+        val sections = com.example.research.Transfer.initial(meta, outline)
         db.withTransaction {
             dao.insertProject(
                 ThesisProjectEntity(id, meta.title, meta.level.name, meta.language, meta.studentName, meta.university, meta.faculty,

@@ -170,7 +170,7 @@ class AgentService(
     }
 
     /** A routing session over the user's current priority list. */
-    suspend fun newRoutingSession(): Pair<RoutingSession, ProviderEntity> {
+    suspend fun newRoutingSession(reportToChat: Boolean = true): Pair<RoutingSession, ProviderEntity> {
         val providers = withContext(Dispatchers.IO) { providerManager.providers.first() }
         if (providers.isEmpty()) throw AiException(AiErrorKind.NO_DEFAULT_PROVIDER)
         val entries = PriorityList.arrange(providers, preferences.agentProviderOrder.first(), preferences.agentDisabledProviders.first(), providerManager::hasKey)
@@ -181,12 +181,12 @@ class AgentService(
         }
         val byId = providers.associateBy { it.id }
         val policy = RoutingPolicy(maxCycles = preferences.agentMaxCycles.first())
-        _state.update { it.copy(routing = RoutingStatus(candidates.first().name, candidates.first().model)) }
+        if (reportToChat) _state.update { it.copy(routing = RoutingStatus(candidates.first().name, candidates.first().model)) }
         val session = RoutingSession(
             candidates = candidates,
             policy = policy,
             clientFor = { c -> providerManager.clientFor(byId.getValue(c.id)) },
-            onEvent = ::onRoutingEvent
+            onEvent = { if (reportToChat) onRoutingEvent(it) }
         )
         return session to byId.getValue(candidates.first().id)
     }
