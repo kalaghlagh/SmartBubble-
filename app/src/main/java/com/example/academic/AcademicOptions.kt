@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.core.content.edit
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -15,7 +16,7 @@ import com.example.ui.SmartBubbleViewModel
 fun AcademicOptions(vm: SmartBubbleViewModel, close: () -> Unit) {
     val mode by vm.intelligenceMode.collectAsState()
     val prefs = vm.academicPrefs
-    var count by remember { mutableStateOf(prefs.getString("count","10") ?: "10") }
+    var count by remember { mutableStateOf(prefs.getString("count","20") ?: "20") }
     var length by remember { mutableIntStateOf(prefs.getInt("length",1)) }
     var enrich by remember { mutableStateOf(prefs.getBoolean("enrich",false)) }
     AlertDialog(
@@ -35,13 +36,13 @@ fun AcademicOptions(vm: SmartBubbleViewModel, close: () -> Unit) {
                 }
                 Choose(labels(R.string.ac_length),length) {
                     length = it
-                    prefs.edit().putInt("length",it).apply()
+                    prefs.edit { putInt("length",it) }
                 }
                 Field(count,R.string.ac_number) {
                     count = it.take(3)
-                    if ((count.toIntOrNull() ?: 0) in 1..100) prefs.edit().putString("count",count).apply()
+                    if ((count.toIntOrNull() ?: 0) in 1..100) prefs.edit { putString("count",count) }
                 }
-                FilterChip(enrich, { enrich = !enrich; prefs.edit().putBoolean("enrich",enrich).apply() },
+                FilterChip(enrich, { enrich = !enrich; prefs.edit { putBoolean("enrich",enrich) } },
                     { Text(stringResource(R.string.ac_enrich)) },enabled=mode!=IntelligenceMode.OFFLINE)
             }
         },

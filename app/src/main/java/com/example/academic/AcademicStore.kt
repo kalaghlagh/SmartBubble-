@@ -64,6 +64,8 @@ data class Dependency(val recordId: String, val factKey: String)
 @Dao
 interface AcademicDao {
     @Query("SELECT * FROM subjects ORDER BY archived, name COLLATE NOCASE") fun subjects(): Flow<List<Subject>>
+    @Query("SELECT EXISTS(SELECT 1 FROM subjects WHERE id=:id AND archived=0)")
+    suspend fun active(id: String): Boolean
     @Insert suspend fun create(subject: Subject)
     @Update suspend fun edit(subject: Subject)
     @Delete suspend fun remove(subject: Subject)
@@ -81,6 +83,8 @@ interface AcademicDao {
     @Query("SELECT * FROM facts WHERE subjectId=:id AND status IN ('PROPOSED','CONFLICT') LIMIT 50")
     fun proposals(id: String): Flow<List<Fact>>
     @Query("SELECT COUNT(*) FROM facts WHERE subjectId=:id") fun count(id: String): Flow<Int>
+    @Query("SELECT * FROM facts WHERE subjectId=:id AND documentId=:doc AND locator IN (:pages) ORDER BY rowid LIMIT 1500")
+    suspend fun pages(id:String,doc:String,pages:List<String>):List<Fact>
     @Query("SELECT * FROM facts WHERE subjectId=:id AND (:doc='' OR documentId=:doc) ORDER BY rowid LIMIT 3000")
     suspend fun facts(id: String, doc: String = ""): List<Fact>
     @Query("""SELECT f.* FROM facts f JOIN fact_search s ON f.rowid=s.rowid

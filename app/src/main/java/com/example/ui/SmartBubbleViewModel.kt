@@ -544,6 +544,7 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
 
     // Conversation Management Actions
     fun startNewConversation() {
+        academicSubject.value = ""
         agent.clearSelection()
         launchSafely("startNewConversation") {
             val newId = UUID.randomUUID().toString()
@@ -561,7 +562,10 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun selectConversation(id: String) {
-        if (id != _currentSessionId.value) agent.clearSelection()
+        if (id != _currentSessionId.value) {
+            agent.clearSelection()
+            academicSubject.value = ""
+        }
         launchSafely("selectConversation") {
             _currentSessionId.value = id
             preferences.setActiveConversationId(id)
@@ -609,6 +613,22 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    fun studyPlanner(expected: IntelligenceMode):StudyPlanner {
+        lateinit var planner:StudyPlanner
+        planner=StudyPlanner { instruction, input ->
+            require(expected!=IntelligenceMode.OFFLINE && mode.value==expected)
+            if(!hasAcademicNetwork()) throw com.example.ai.providers.AiException(com.example.ai.providers.AiErrorKind.NETWORK_UNAVAILABLE)
+            val session=agent.newRoutingSession(false).first
+            try {
+                com.example.agent.routing.RoutedAiClient(session).complete(com.example.ai.providers.AiRequest(
+                    system=instruction, messages=listOf(com.example.ai.providers.AiMessage(com.example.ai.providers.AiRole.USER,input)),
+                    maxOutputTokens=3500)).text
+            } finally { planner.attempts+=session.attempts.size }
+        }
+        return planner
+    }
+
+    val indexStages = MutableStateFlow<Map<String,Int>>(emptyMap())
     val indexing = MutableStateFlow<String?>(null)
     private var indexingJob: Job? = null
     fun cancelIndex() { indexingJob?.cancel() }
@@ -616,7 +636,13 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
     fun indexSource(item: Membership) {
         if (indexingJob?.isActive == true) return
         indexingJob = viewModelScope.launch {
-            indexing.value = item.documentId
+            val key=item.subjectId+"/"+item.documentId
+            fun phase(n:Int) {
+                indexStages.update { it+(key to n) }
+                academicPrefs.edit().putInt("index:$key",if(n in 1..3) 7 else n).apply()
+            }
+            indexing.value = key
+            phase(1)
             try {
                 withContext(Dispatchers.IO) {
                     val ref = agent.files.resolve("library:" + item.documentId)
@@ -626,23 +652,29 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
                             listOf(com.example.extraction.ExtractionSource(Uri.fromFile(ref.file), true)),
                             OcrLanguage.fromCode(ocrLanguage.value), appLanguage.value
                         ) { _, _ -> }.pages.mapIndexed { i, page ->
-                            Page((i+1).toString(), com.example.extraction.ExtractionText.page(page),
+                            Page(((page.sourcePage ?: i)+1).toString(), com.example.extraction.ExtractionText.page(page),
                                 page.confidence?.toDouble() ?: 1.0)
                         }
                     } else listOf(Page("", agent.files.read(ref).text))
-                    val version = digest(*pages.map { it.text }.toTypedArray())
+                    phase(2)
+                    val version = "21-"+digest(*pages.map { it.text }.toTypedArray())
                     if (version != item.version) {
                         val facts = Knowledge.extract(item, version, pages, appLanguage.value)
                         require(facts.isNotEmpty())
+                        phase(3)
                         database.academicDao().replace(item, version, facts)
-                    }
+                        phase(if(facts.size>=1500 || pages.sumOf { it.text.length }>=300000 || pages.any { it.text.isBlank() }) 5 else 4)
+                    } else phase(if(pages.sumOf { it.text.length }>=300000 || pages.any { it.text.isBlank() } ||
+                        database.academicDao().facts(item.subjectId,item.documentId).size>=1500) 5 else 4)
                 }
             } catch (e: CancellationException) {
+                phase(7)
                 throw e
             } catch (_: Exception) {
+                phase(6)
                 _snackBarMessage.value = str(R.string.ac_error)
             } finally {
-                indexing.value = null
+                indexing.value=null
             }
         }
     }
@@ -650,6 +682,29 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
     val openSubjectLibrary = MutableStateFlow(false)
     val academicSubject = MutableStateFlow("")
     private var enrichmentJob: Job? = null
+    suspend fun reviewExercise(lesson: Lesson, task: String, answer: String, consent: Boolean): Coaching.Suggestion {
+        require(consent && mode.value != IntelligenceMode.OFFLINE && hasAcademicNetwork())
+        val dao = database.academicDao()
+        val sources = lesson.passages.take(6)
+        val keys = sources.map { it.key }
+        require(dao.byKeys(keys).toSet() == sources.toSet())
+        val prompt = Coaching.prompt(lesson,task,answer,appLanguage.value)
+        val client = agent.turnClient {}.second
+        ensureAcademicConsent(consent)
+        val response = client.complete(com.example.ai.providers.AiRequest(
+            system = Coaching.instruction, maxOutputTokens = 500,
+            messages = listOf(com.example.ai.providers.AiMessage(com.example.ai.providers.AiRole.USER, prompt))
+        )).text
+        ensureAcademicConsent(consent)
+        check(dao.byKeys(keys).toSet() == sources.toSet())
+        return requireNotNull(Coaching.validate(response,lesson))
+    }
+
+    private suspend fun ensureAcademicConsent(consent: Boolean) {
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        check(consent && mode.value != IntelligenceMode.OFFLINE)
+    }
+
     fun propose(source: Fact, consent: Boolean) {
         if (!consent || mode.value == IntelligenceMode.OFFLINE || !hasAcademicNetwork() ||
             enrichmentJob?.isActive == true || !source.supported || source.status != "EXTRACTED") return
@@ -726,6 +781,7 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
                 }
                 val local = if (subject.isBlank()) emptyList() else withContext(Dispatchers.Default) {
                     val dao = database.academicDao()
+                    if (!dao.active(subject)) return@withContext emptyList()
                     val terms = searchTerms(text)
                     val rows = if (terms.isBlank() || Regex("summari|résum|تلخيص|لخص",RegexOption.IGNORE_CASE).containsMatchIn(text))
                         Learning.compose(dao.facts(subject),Length.STANDARD).passages
@@ -1163,6 +1219,8 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
      * opens a new empty conversation. Documents, templates, providers and keys are kept.
      */
     fun deleteAllConversations() {
+        academicSubject.value = ""
+        agent.clearSelection()
         _clearDialogVisible.value = false
         stopOperationFor(null)
         viewModelScope.launch {

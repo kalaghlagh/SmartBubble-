@@ -33,4 +33,12 @@
     <string name="study_metrics">صالح · مفقود · المتوسط · الوسيط · الانحراف المعياري للعينة · الأدنى · الأعلى · معامل بيرسون · الأزواج</string>
     <string name="study_plots">مدرج تكراري · التكرار · الانتشار · جدول</string>
     <string name="study_assumptions">الورقة الأولى مع عناوين، حتى 5000 صف و60 عمودا. تستبعد الخلايا الفارغة. يحسب بيرسون للأزواج العددية المكتملة. الارتباط لا يثبت السببية. الرسم يعرض حتى 30 فئة أو 500 نقطة.</string>
+    <string name="study_reflect">إجابة مفتوحة</string>
+    <string name="study_reflect_task">اشرح الروابط بين المفاهيم الرئيسية واستشهد بالأدلة وناقش أحد القيود.</string>
+    <string name="study_reflect_help">يتحقق فقط من ورود المصطلحات. راجع الدقة والمنطق والأدلة مع أستاذك. لا تُمنح درجة آلية.</string>
+    <string name="study_challenge">اقترح تمرينا متقدما</string>
+    <string name="study_feedback">طلب ملاحظات</string>
+    <string name="study_coach_consent">هل ترسل التمرين وإجابتك وما يصل إلى ستة مقتطفات من الدرس إلى المزودين المحددين؟ احذف البيانات الشخصية أولا.</string>
+    <string name="study_history">الإجابات المقيمة مؤخرا</string>
+    <string name="study_due">مفاهيم حان موعد مراجعتها</string>
 </resources>

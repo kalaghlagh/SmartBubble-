@@ -3,6 +3,8 @@ package com.example.academic
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,7 +30,7 @@ fun SubjectTools(vm: SmartBubbleViewModel, subject: Subject) {
     val role by vm.academicRole.collectAsState()
     val names = listOf(R.string.study_lecture,R.string.study_studio,R.string.study_lab,R.string.study_pilot)
     Box {
-        OutlinedButton({ open = true }, Modifier.testTag("subject_tools")) { Text(str(R.string.study_tools)) }
+        IconButton({ open = true }, Modifier.testTag("subject_tools")) { Icon(Icons.Default.MoreVert,str(R.string.study_tools)) }
         DropdownMenu(open,{ open = false }) {
             names.indices.sortedBy { if (it == role.ordinal) 0 else 1 }.forEach { index ->
                 DropdownMenuItem({ Text(str(names[index])) },{ open=false; tool=index },Modifier.testTag("study_tool_$index"))
@@ -124,16 +126,32 @@ private fun Studio(vm: SmartBubbleViewModel, subject: Subject) {
     }
     Field(title,R.string.study_objective) { title=it.take(200) }
     Field(count,R.string.ac_number) { count=it.take(2) }
-    Button(enabled=!busy && (count.toIntOrNull() ?: 0) in 1..40,onClick={
+    val intelligence by vm.intelligenceMode.collectAsState()
+    var ask by remember(intelligence){mutableStateOf(false)}
+    var origin by remember { mutableStateOf<Origin?>(null) }
+    fun generate(allowed:Boolean) {
+        ask=false
+        val size=count.toIntOrNull()?.takeIf { it in 1..40 } ?: return
         work {
             includeKey=false
             includeLesson=false
+            val facts=dao.facts(subject.id)
+            val spec=ExamSpec(size,seed=System.currentTimeMillis(),mode=ExamMode.COVERAGE)
+            val outcome=vm.studyPlanner(intelligence).run(StudyPlanInput(intelligence,vm.appLanguage.value,"",spec),facts,history,boolean,allowed)
+            origin=outcome.origin
             draft=withContext(Dispatchers.Default) {
-                Teaching.draft(dao.facts(subject.id),history,title,prompts,boolean,count.toInt(),System.currentTimeMillis())
+                Teaching.draft(facts,history,title,prompts,boolean,size,spec.seed,outcome.questions)
             }
-            if (draft?.answers.isNullOrBlank()) status=R.string.ac_no_evidence
+            status=outcome.issue?.let(::issueMessage) ?: if(outcome.questions.isEmpty()) R.string.ai_sparse else 0
         }
-    }) { Text(str(R.string.ac_start)) }
+    }
+    if(ask) AlertDialog(onDismissRequest={ask=false},text={Text(str(R.string.ai_permission))},
+        confirmButton={TextButton({generate(true)}){Text(str(R.string.ac_allow))}},
+        dismissButton={TextButton({generate(false)}){Text(str(R.string.ac_stay_local))}})
+    Button(enabled=!busy && (count.toIntOrNull() ?: 0) in 1..40,onClick={
+        if(intelligence==IntelligenceMode.OFFLINE) generate(false) else ask=true
+    }) { Text(str(R.string.ac_start)+" · "+str(intelligence.label())) }
+    origin?.let { Text(str(it.label())) }
     if (status!=0) Text(str(status))
     draft?.let { sheet ->
         OutlinedTextField(sheet.lesson,{ draft=sheet.copy(lesson=it.take(60000)) },Modifier.fillMaxWidth(),
@@ -209,12 +227,7 @@ private fun Autopilot(vm: SmartBubbleViewModel,subject: Subject) {
                 failed=false
                 job=scope.launch {
                     try {
-                        var next: Record?=row
-                        repeat(plan.steps.size-plan.output.size) {
-                            Plans.advance(vm.database,requireNotNull(next),boolean,prompts,empty)
-                            delay(350)
-                            next=dao.get(row.id)
-                        }
+                        Plans.resume(vm.database,row,boolean,prompts,empty)
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { failed=true }
                     finally { job=null }

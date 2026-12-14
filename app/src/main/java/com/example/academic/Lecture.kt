@@ -88,7 +88,7 @@ fun Lecture(vm: SmartBubbleViewModel, subject: Subject) {
     }
     var dictate by rememberSaveable { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(RequestPermission()) { ok ->
-        if (!ok) status = R.string.ac_error
+        if (!ok) status = R.string.ac_microphone
         else if (dictate) voice.startListening(VoiceText.recognitionTag(vm.appLanguage.value,java.util.Locale.getDefault()))
         else destination.launch("Lecture.m4a")
     }

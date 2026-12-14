@@ -26,12 +26,12 @@ val Fact.supported get() = status in setOf("EXTRACTED", "VERIFIED") && confidenc
 /** Extract only explicit edges. Unstructured passages remain quotable, never premises for rules. */
 object Knowledge {
     private val rules = linkedMapOf(
-        "CLASS" to "is a type of|belongs to|est un type de|appartient à|ينتمي إلى|نوع من",
+        "CLASS" to "is a type of|belongs to|fait partie de|est classé parmi|est un type de|appartient à|ينتمي إلى|نوع من",
         "REQUIRES" to "requires|depends on|nécessite|dépend de|يتطلب|يعتمد على",
-        "CAUSE" to "causes|leads to|entraîne|provoque|يسبب|يؤدي إلى",
-        "PROPERTY" to "has|possesses|possède|a pour propriété|له|لها|يملك",
+        "CAUSE" to "causes|leads to|engendre|favorise|entraîne|provoque|يسبب|يؤدي إلى",
+        "PROPERTY" to "has|possesses|est équipé de|permet de|sert à|est utilisé pour|se caractérise par|comprend|utilise|possède|a pour propriété|له|لها|يملك",
         "COMPARE" to "is greater than|est supérieur à|أكبر من",
-        "DEFINITION" to "is defined as|means|is|are|est défini par|désigne|est|sont|هو|هي|يعني|تعني"
+        "DEFINITION" to "is defined as|means|is|are|correspond à|est appelée|consiste à|est défini par|désigne|est|sont|هو|هي|يعني|تعني"
     ).mapValues { Regex("""^(.{1,90}?)\s+(?:${it.value})\s+(.{1,450})$""", RegexOption.IGNORE_CASE) }
     private val quantity = Regex("""^(.{1,80}?)\s*[:=]\s*([-+]?\d+(?:[.,]\d+)?\s*[\p{L}°µ%/²³]+)$""")
     private val formula = Regex("""^([a-zA-Z]\w{0,10})\s*=\s*([a-zA-Z0-9*/^.+()×÷ -]{1,90})$""")
@@ -65,14 +65,21 @@ object Knowledge {
         val facts = LinkedHashMap<String, Fact>()
         var heading = ""
         var budget = 300_000
+        val repeated=if(pages.size<3) emptySet() else pages.flatMap {
+            val lines=listOf(it.text.trim().substringBefore('\n'),it.text.trim().substringAfterLast('\n'))
+            listOfNotNull(lines.firstOrNull(),lines.lastOrNull()).distinct()
+        }.groupingBy { it.trim() }.eachCount().filter { it.value>=3 && it.key.length<80 }.keys
         for (page in pages) {
             if (budget <= 0 || facts.size >= 1500) break
-            val content = page.text.take(budget)
+            val content = page.text.take(budget).replace('\u00a0',' ').replace("­","")
+                .replace(Regex("""(?<=\p{L})-\s*\n(?=\p{Ll})"""),"")
+                .replace(Regex("""(?<=\p{L})[ \t]*\n(?=\p{Ll})(?![^\n]{0,20}[=:|])""")," ")
             budget -= content.length
             for (fragment in content.splitToSequence(split)) {
                 currentCoroutineContext().ensureActive()
                 if (facts.size >= 1500) break
                 val excerpt = fragment.trim()
+                if (excerpt in repeated || excerpt.matches(Regex("""(?i)page\s+\d+(?:/\d+)?"""))) continue
                 if (excerpt.length !in 3..1500 || excerpt.none(Char::isLetter)) continue
                 val (concept, kind, value) = classify(excerpt.trimEnd('.', '!', '؛'), heading)
                 if (kind == "HEADING") heading = concept

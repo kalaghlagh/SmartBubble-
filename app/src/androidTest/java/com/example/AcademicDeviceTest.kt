@@ -27,6 +27,50 @@ class AcademicDeviceTest {
         image.recycle()
     }
 
+    @Test fun resumeExamHidesAnswerUntilSubmission() {
+        val vm = ViewModelProvider(ui.activity)[SmartBubbleViewModel::class.java]
+        val dao = vm.database.academicDao()
+        val subject = Subject(name = "Exam-" + UUID.randomUUID().toString().take(6))
+        val doc = DocumentEntity(subject.id,"Lecture","DOCX","test",1,4,1,providerUsed="")
+        val source = Membership(subject.id,doc.id)
+        val answer = "distance per unit time"
+        val store = ExamStore(vm.database)
+        val id = runBlocking {
+            vm.database.documentDao().insertDocument(doc)
+            dao.create(subject)
+            dao.attach(source)
+            val facts = Knowledge.extract(source,"v1",listOf(Page("1","Speed is $answer.")),"en")
+            dao.replace(source,"v1",facts)
+            val quiz = Assessment(listOf("Yes","No")).compose(facts,emptyList(),ExamSpec(1,setOf(Family.GAP)))
+            store.create(subject.id,quiz.selected,ExamMode.EXAMINATION,0)
+        }
+        try {
+            ui.runOnIdle { vm.setNavTab(AppNavTab.LIBRARY) }
+            ui.onNodeWithTag("library_tab_subjects").performClick()
+            ui.waitUntil(10000) { ui.onAllNodesWithText(subject.name).fetchSemanticsNodes().isNotEmpty() }
+            ui.onNodeWithText(subject.name).performScrollTo().performClick()
+            fun click(tag: String) {
+                ui.waitUntil(10000) { ui.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+                ui.onNodeWithTag(tag).performScrollTo().performClick()
+            }
+            click("subject_progress")
+            click("exam_$id")
+            ui.waitUntil(10000) { ui.onAllNodesWithTag("submit_exam").fetchSemanticsNodes().isNotEmpty() }
+            ui.onNodeWithText(answer,substring=true).assertDoesNotExist()
+            capture("academic-exam")
+            click("submit_exam")
+            ui.waitUntil(10000) { ui.onAllNodesWithText(answer).fetchSemanticsNodes().isNotEmpty() }
+            ui.onNodeWithText(answer).performScrollTo().assertIsDisplayed()
+            capture("academic-results")
+            check(runBlocking { store.decode(dao.get(id)!!)!!.submitted })
+        } finally {
+            runBlocking {
+                dao.remove(subject)
+                vm.database.documentDao().deleteDocument(doc)
+            }
+        }
+    }
+
     @Test fun libraryLessonUsesSourceAndRetainsNavigation() {
         val vm = ViewModelProvider(ui.activity)[SmartBubbleViewModel::class.java]
         val dao = vm.database.academicDao()
