@@ -218,7 +218,18 @@ class Assessment(private val boolean: List<String>) {
             Family.EFFECT -> if (f.relation == "CAUSE") question(valueGap,value,"value") else null
             Family.REVERSE -> if (f.relation in setOf("CAUSE","REQUIRES")) question(termGap,concept,"term") else null
             Family.CLASSIFY -> if (f.relation == "CLASS") question(valueGap,value,"value") else null
-            Family.CHOICE -> if (peers.size >= 2) question(valueGap,value,"value", peers.map { it.value }+value) else null
+            Family.CHOICE -> {
+                val candidates = peers.filter { it.value.length in maxOf(2,value.length/4)..value.length*4 }
+                if(candidates.size>=2) question(valueGap,value,"value",candidates.map { it.value }+value)
+                else {
+                    // Reverse completion can use other technical terms even when the
+                    // incoming relationship is rare. The stem asks for an exact quotation.
+                    val alternatives = group.asSequence().map { it.concept }.filter {
+                        it.length in 2..90 && !source.contains(it,true) && !it.contains(concept,true)
+                    }.distinctBy(::normalize).take(3).toList()
+                    if(alternatives.size<2) null else question(termGap,concept,"term",alternatives+concept)
+                }
+            }
             Family.BOOLEAN -> {
                 val same = random.nextBoolean()
                 val replacement = if (same) value else peers.firstOrNull()?.value ?: return null

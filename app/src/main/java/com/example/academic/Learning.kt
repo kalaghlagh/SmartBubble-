@@ -5,7 +5,7 @@ import kotlinx.coroutines.ensureActive
 
 enum class Length(val passages: Int) { QUICK(3), STANDARD(8), DETAILED(18) }
 enum class Strategy { INTRODUCTION, DEFINE, COMPARE, STEPS, PREREQUISITES, EXAMPLES, RECALL, PROGRESSIVE, SPACED }
-data class Lesson(val strategy: Strategy, val passages: List<Fact>, val map: List<Derivation>, val concepts: List<String>)
+data class Lesson(val strategy: Strategy, val passages: List<Fact>, val map: List<Derivation>, val concepts: List<String>, val explanation:String = "")
 
 object Learning {
     private val common = setOf("the","are","and","une","des","est","dans","من","في","على","إلى")
@@ -51,7 +51,11 @@ object Learning {
             i to (terms[i].sumOf { kotlin.math.ln(1.0 + frequency.getValue(it)) } / (terms[i].size+1)
                 + fact.confidence + (if (boost) 4 else 0) + (if (fact.concept in weak) 2 else 0))
         }
-        val selected = scores.sortedByDescending { it.second }.take(length.passages).map { it.first }.sorted().map(candidates::get)
+        val ranked=scores.sortedByDescending { it.second }.map { it.first }
+        // Pick strong passages across the source before filling remaining slots.
+        val anchors=if(candidates.size>length.passages*3 && preferred==null && weak.isEmpty() && due.isEmpty())
+            ranked.distinctBy { it*length.passages/candidates.size } else emptyList()
+        val selected=(anchors+ranked).distinct().take(length.passages).sorted().map(candidates::get)
         val map = (dependencies + graph.paths(focus,"CLASS") + graph.paths(focus,"COMPARE")).take(12)
         return Lesson(strategy, selected, map, selected.map { it.concept }.filter { it.isNotBlank() }.distinct().take(12))
     }

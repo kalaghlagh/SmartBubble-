@@ -1,0 +1,25 @@
+<resources>
+    <string name="ai_scope">نطاق الدراسة</string>
+    <string name="ai_scopes">المادة كاملة · مستند · فصل · صفحات محددة</string>
+    <string name="ai_levels">تكيفي · مبتدئ · متوسط · تطبيق · متقدم</string>
+    <string name="ai_mix">مزيج ذكي</string>
+    <string name="ai_advanced">خيارات متقدمة</string>
+    <string name="ai_generate">إنشاء اختبار</string>
+    <string name="ai_enhance">تعزيز بالذكاء الاصطناعي</string>
+    <string name="ai_permission">هل تسمح بإرسال الموضوع وحتى 24 مقتطفا محددا لكل دفعة إلى المزودين لهذا النشاط؟ يفضل الوضع الهجين الأسئلة المحلية.</string>
+    <string name="ai_partial">جاهز %1$d من %2$d أسئلة مختلفة. ابدأ أو عدل النطاق أو النوع.</string>
+    <string name="ai_sparse">لا أسئلة جديدة تطابق الشروط. حدد صفحات أكثر أو غير النوع.</string>
+    <string name="ai_working">جار التحقق من الأدلة وإعداد النشاط…</string>
+    <string name="ai_details">التفاصيل</string>
+    <string name="ai_cards">بطاقات</string>
+    <string name="ai_provider">تحقق من النموذج والمفتاح في إعدادات المزودين.</string>
+    <string name="ai_network">تحقق من الاتصال وأعد المحاولة.</string>
+    <string name="ai_rate">تم بلوغ الحد. أعد المحاولة لاحقا.</string>
+    <string name="ai_invalid">تعذر التحقق من الرد. راجع المصادر أو أعد المحاولة.</string>
+    <string name="ai_welcome">ماذا تريد أن تدرس؟</string>
+    <string name="ai_titles">تعلّم · لخّص · تدرّب · ابحث</string>
+    <string name="ai_tips">افهم مفهوما · استخلص الأفكار · اختبر معرفتك · اكتشف الأبحاث</string>
+    <string name="ai_materials">مواد الدراسة</string>
+    <string name="ai_add">إضافة مادة</string>
+    <string name="ai_index">انتظار · استخراج · تحليل · فهرسة · مفهرس · جزئي · فشل · ملغى</string>
+</resources>

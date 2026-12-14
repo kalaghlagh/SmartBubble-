@@ -36,20 +36,14 @@ fun Choose(values: List<String>, position: Int, update: (Int) -> Unit) {
 @Composable
 fun StudyActions(vm: SmartBubbleViewModel, subject: Subject) {
     var tool by rememberSaveable(subject.id) { mutableIntStateOf(-1) }
-    Actions {
-        OutlinedButton(onClick = { tool = 0 }, modifier = Modifier.testTag("subject_learn")) { Text(stringResource(R.string.ac_learn)) }
-        Action(R.string.ac_practice) { tool = 2 }
-        OutlinedButton(onClick = { tool = 3 }, modifier = Modifier.testTag("subject_progress")) {
-            Text(stringResource(R.string.ac_progress))
-        }
-    }
+    StudyCards(false){tool=listOf(0,2,3)[it]}
     if (tool >= 0) StudyWorkspace(vm,subject,tool) { tool = -1 }
 }
 
 internal fun pageFilter(raw: String): Set<Int>? {
     if (raw.isBlank()) return emptySet()
     val pages = mutableSetOf<Int>()
-    for (part in raw.split(',')) {
+    for (part in raw.replace('–','-').replace('—','-').replace('،',',').split(',')) {
         val ends = part.trim().split('-')
         val start = ends.first().toIntOrNull() ?: return null
         val end = ends.last().toIntOrNull() ?: return null
@@ -60,7 +54,7 @@ internal fun pageFilter(raw: String): Set<Int>? {
 }
 
 @Composable
-fun StudyWorkspace(vm: SmartBubbleViewModel, subject: Subject, initial: Int, close: () -> Unit) {
+fun StudyWorkspace(vm: SmartBubbleViewModel, subject: Subject, initial: Int, request:StudyRequest?=null, close: () -> Unit) {
     val dao = vm.database.academicDao()
     val store = remember { ExamStore(vm.database) }
     val scope = rememberCoroutineScope()
@@ -75,12 +69,12 @@ fun StudyWorkspace(vm: SmartBubbleViewModel, subject: Subject, initial: Int, clo
     var doc by rememberSaveable { mutableStateOf("") }
     var chapter by rememberSaveable { mutableStateOf("") }
     var pages by rememberSaveable { mutableStateOf("") }
-    var topic by rememberSaveable { mutableStateOf("") }
+    var topic by rememberSaveable { mutableStateOf(request?.topic.orEmpty()) }
     var tool by rememberSaveable { mutableIntStateOf(initial) }
-    var strategy by rememberSaveable { mutableIntStateOf(0) }
+    var strategy by rememberSaveable { mutableIntStateOf(if(request?.compare==true) Strategy.COMPARE.ordinal+1 else 0) }
     var length by rememberSaveable { mutableIntStateOf(prefs.getInt("length",1)) }
     var mode by rememberSaveable { mutableIntStateOf(if (initial == 3) ExamMode.WEAK.ordinal else 0) }
-    var count by rememberSaveable { mutableStateOf(prefs.getString("count","10") ?: "10") }
+    var count by rememberSaveable { mutableStateOf(request?.count?.toString() ?: prefs.getString("count","20") ?: "20") }
     var minutes by rememberSaveable { mutableStateOf("0") }
     var level by rememberSaveable { mutableIntStateOf(0) }
     var families by rememberSaveable { mutableStateOf(if (initial == 4) listOf(Family.CARD.ordinal) else emptyList<Int>()) }
@@ -91,12 +85,88 @@ fun StudyWorkspace(vm: SmartBubbleViewModel, subject: Subject, initial: Int, clo
     var reset by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
     val booleans = labels(R.string.ac_boolean)
+    val intelligence by vm.intelligenceMode.collectAsState()
+    var scopeType by rememberSaveable { mutableIntStateOf(if(request?.chapter.isNullOrBlank()) 0 else 2) }
+    var advanced by rememberSaveable { mutableStateOf(false) }
+    var diagnostics by remember { mutableStateOf(false) }
+    var output by remember { mutableStateOf<StudyResult?>(null) }
+    var confirm by remember(intelligence) { mutableStateOf(false) }
+    var partial by remember { mutableStateOf<List<Question>>(emptyList()) }
+    val cloud = intelligence!=IntelligenceMode.OFFLINE
     val examRecord = records.find { it.id == examId }
     val exam = remember(examRecord) { examRecord?.let(store::decode) }
     val chapters = links.map { it.chapter }.filter(String::isNotBlank).distinct()
     val date = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT) }
     val learning = tool in 0..1
-    LaunchedEffect(links) { lesson = null }
+    LaunchedEffect(chapters) {
+        val wanted=request?.chapter.orEmpty()
+        val number=if(wanted in listOf("three","trois","الثالث")) "3" else wanted
+        if(number.isNotEmpty() && chapter.isEmpty()) chapter=chapters.singleOrNull { number in normalize(it).split(" ") }.orEmpty()
+    }
+    fun launchStudy(allowed:Boolean) {
+        confirm=false
+        notice=0
+        job=scope.launch {
+            yield()
+            try {
+                val ids=links.filter { when(scopeType) {
+                    1,3 -> it.documentId==doc
+                    2 -> it.chapter==chapter
+                    else -> true
+                } }.map { it.documentId }.toSet()
+                val filter=if(scopeType==3) requireNotNull(pageFilter(pages)) else emptySet()
+                val rows=withContext(Dispatchers.Default) {
+                    val all=when {
+                        filter.isNotEmpty()->filter.map { it.toString() }.chunked(500).flatMap { dao.pages(id,doc,it) }
+                        else->{
+                            val slice=(6000/ids.size.coerceAtLeast(1)).coerceIn(1,1500)
+                            ids.flatMap { key->
+                                ensureActive()
+                                val group=dao.facts(id,key)
+                                if(group.size<=slice) group else List(slice){ group[it*group.size/slice] }
+                            }
+                        }
+                    }
+                    scoped(all,id,ids,filter,topic)
+                }
+                val spec=if(learning) null else ExamSpec(count.toInt(),Family.entries.filter { families.isEmpty() || it.ordinal in families }.toSet(),
+                    Level.entries.getOrNull(level-1),ExamMode.entries[mode],System.currentTimeMillis())
+                val plan=StudyPlanInput(intelligence,vm.appLanguage.value,topic,spec,Length.entries[length],Strategy.entries.getOrNull(strategy-1),
+                    progress.filter { it.mastery<.6 }.map { it.concept }.toSet(),
+                    progress.filter { it.due<=System.currentTimeMillis() }.map { it.concept }.toSet())
+                val result=vm.studyPlanner(intelligence).run(plan,rows,history,booleans,allowed)
+                ensureActive()
+                output=result
+                if(learning) {
+                    val material=requireNotNull(result.lesson)
+                    if(material.passages.isEmpty()) notice=R.string.ac_no_evidence
+                    else {
+                        vm.database.withTransaction {
+                            val activity=Record(subjectId=id,kind="LESSON",body=material.strategy.name)
+                            dao.save(activity)
+                            dao.link(material.passages.map { Dependency(activity.id,it.key) })
+                        }
+                        lesson=material
+                    }
+                } else {
+                    partial=result.questions
+                    if(partial.size==count.toInt()) {
+                        examId=store.create(id,partial,ExamMode.entries[mode],minutes.toInt())
+                        partial=emptyList()
+                    } else if(partial.isEmpty()) notice=if(rows.isEmpty()) R.string.ac_no_evidence else R.string.ai_sparse
+                }
+            } catch(e:CancellationException){ throw e }
+            catch(_:Exception){ notice=R.string.ac_error }
+            finally { job=null }
+        }
+    }
+    LaunchedEffect(links) { lesson=null;partial=emptyList() }
+    LaunchedEffect(scopeType,doc,chapter,pages,topic,count,level,families,mode,minutes) {
+        partial=emptyList();output=null;notice=0
+    }
+    if(confirm) AlertDialog(onDismissRequest={confirm=false},text={Text(stringResource(R.string.ai_permission))},
+        confirmButton={TextButton({launchStudy(true)}) { Text(stringResource(R.string.ac_allow)) }},
+        dismissButton={TextButton({launchStudy(false)}) { Text(stringResource(R.string.ac_stay_local)) }})
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
@@ -107,9 +177,15 @@ fun StudyWorkspace(vm: SmartBubbleViewModel, subject: Subject, initial: Int, clo
                 key(examId,tool,lesson,exam?.position,exam?.submitted) {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        output?.let { result ->
+                            TextButton({ diagnostics=!diagnostics }) { Text(stringResource(result.origin.label())+" · "+stringResource(R.string.ai_details)) }
+                            if(diagnostics) Text(result.diagnostics,style=MaterialTheme.typography.bodySmall)
+                            result.issue?.let { Text(stringResource(issueMessage(it))) }
+                        }
                         if (notice != 0) Text(stringResource(notice),color=MaterialTheme.colorScheme.error)
                         if (exam != null) {
                             ExamPanel(exam,examId,store,scope,names,dao) { examId = ""; notice = 0; tool = 3 }
+                            if(exam.submitted) TextButton({examId="";output=null;tool=2}) { Text(stringResource(R.string.ai_generate)) }
                         } else if (tool == 3) {
                             Actions {
                                 Action(R.string.ac_practice) { mode = 2; tool = 2 }
@@ -155,86 +231,79 @@ fun StudyWorkspace(vm: SmartBubbleViewModel, subject: Subject, initial: Int, clo
                             Action(R.string.ac_back) { lesson = null }
                             LessonPanel(lesson!!,names,vm)
                             Reflection(vm,lesson!!,names)
-                            Action(R.string.ac_practice) { lesson = null; tool = 2 }
-                        } else {
                             Actions {
-                                Choose(listOf(stringResource(R.string.ac_all))+links.map { names[it.documentId].orEmpty() },
-                                    links.indexOfFirst { it.documentId == doc }+1) {
-                                    doc = links.getOrNull(it-1)?.documentId.orEmpty(); chapter = ""
-                                }
-                                if (chapters.isNotEmpty()) Choose(listOf(stringResource(R.string.ac_chapter))+chapters,
-                                    chapters.indexOf(chapter)+1) { chapter = chapters.getOrNull(it-1).orEmpty(); doc = "" }
+                                Action(R.string.ac_practice) { lesson=null; tool=2;output=null }
+                                Action(R.string.ai_cards) { lesson=null;tool=2;families=listOf(Family.CARD.ordinal);output=null }
                             }
-                            Field(topic,R.string.ac_topic) { topic = it.take(120) }
-                            if (doc.isNotBlank()) Field(pages,R.string.ac_pages) { pages = it.take(80) }
-                            if (learning) {
-                                Choose(labels(R.string.ac_length),length) { length = it }
-                                Text(stringResource(R.string.ac_strategy))
-                                Choose(listOf(stringResource(R.string.ac_automatic))+labels(R.string.ac_strategies),strategy) { strategy = it }
+                        } else {
+                            if(job!=null) {
+                                LinearProgressIndicator(Modifier.fillMaxWidth())
+                                Text(stringResource(R.string.ai_working))
+                                Action(R.string.ac_cancel){ job?.cancel() }
                             } else {
-                                Choose(labels(R.string.ac_modes),mode) { mode = it }
-                                Field(count,R.string.ac_number) { count = it.take(3) }
-                                Field(minutes,R.string.ac_minutes) { minutes = it.take(3) }
-                                Choose(listOf(stringResource(R.string.ac_any))+labels(R.string.ac_levels),level) { level = it }
-                                TextButton(onClick = { familyMenu = !familyMenu }) {
-                                    Text(stringResource(R.string.ac_practice)+" · "+ (families.size.takeIf { it>0 } ?: Family.entries.size))
+                                Text(stringResource(intelligence.label()),color=MaterialTheme.colorScheme.primary)
+                                if(partial.isNotEmpty()) {
+                                    Text(stringResource(R.string.ai_partial,partial.size,count.toInt()))
+                                    Button({
+                                        job=scope.launch {
+                                            try { examId=store.create(id,partial,ExamMode.entries[mode],minutes.toInt());partial=emptyList() }
+                                            catch(e:CancellationException){throw e}
+                                            catch(_:Exception){notice=R.string.ac_error}
+                                            finally {job=null}
+                                        }
+                                    }) { Text(stringResource(R.string.ac_start)+" · "+partial.size) }
                                 }
-                                if (familyMenu) Actions {
-                                    labels(R.string.ac_families).forEachIndexed { i,label ->
-                                        FilterChip(i in families,{ families = if (i in families) families-i else families+i }, { Text(label) })
+                                if((partial.isNotEmpty() || notice!=0) && families.isNotEmpty()) TextButton({families=emptyList()}) { Text(stringResource(R.string.ai_mix)) }
+                                Text(stringResource(R.string.ai_scope),style=MaterialTheme.typography.titleMedium)
+                                Choose(labels(R.string.ai_scopes),scopeType){ scopeType=it }
+                                if(scopeType==1 || scopeType==3) {
+                                    Choose(listOf(stringResource(R.string.ac_choose))+links.map { names[it.documentId].orEmpty() },
+                                        links.indexOfFirst { it.documentId==doc }+1){ doc=links.getOrNull(it-1)?.documentId.orEmpty();pages="" }
+                                    if(scopeType==3) Field(pages,R.string.ac_pages){ pages=it.take(80) }
+                                }
+                                if(scopeType==2) Choose(listOf(stringResource(R.string.ac_chapter))+chapters,
+                                    chapters.indexOf(chapter)+1){chapter=chapters.getOrNull(it-1).orEmpty()}
+                                if(learning) Choose(labels(R.string.ac_length),length){length=it}
+                                else {
+                                    Text(stringResource(R.string.ac_number),style=MaterialTheme.typography.titleMedium)
+                                    Actions { listOf("10","20","30","50").forEach { n->FilterChip(count==n,{count=n},{Text(n)}) } }
+                                    Actions {
+                                        Choose(labels(R.string.ai_levels),level){level=it}
+                                        Choose(labels(R.string.ac_modes),mode){mode=it}
+                                    }
+                                    val types=labels(R.string.ac_families)
+                                    Choose(listOf(stringResource(R.string.ai_mix))+types,if(families.size==1) families.first()+1 else 0){
+                                        families=if(it==0) emptyList() else listOf(it-1)
+                                    }
+                                    if(families.size>1) Text(families.joinToString(" · "){types[it]})
+                                }
+                                TextButton({advanced=!advanced}){Text(stringResource(R.string.ai_advanced)+if(advanced)" −" else " +")}
+                                if(advanced || topic.isNotBlank()) Field(topic,R.string.ac_topic){topic=it.take(120)}
+                                if(advanced) {
+                                    if(learning) Choose(listOf(stringResource(R.string.ac_automatic))+labels(R.string.ac_strategies),strategy){strategy=it}
+                                    else {
+                                        Field(count,R.string.ac_number){count=it.take(3)}
+                                        Field(minutes,R.string.ac_minutes){minutes=it.take(3)}
+                                        TextButton({familyMenu=!familyMenu}){Text(stringResource(R.string.ac_practice)+" +")}
+                                        if(familyMenu) Actions { labels(R.string.ac_families).forEachIndexed { i,label->
+                                            FilterChip(i in families,{families=if(i in families) families-i else families+i},{Text(label)})
+                                        }}
+                                        Text(stringResource(R.string.ac_limit))
                                     }
                                 }
-                                Text(stringResource(R.string.ac_limit),style=MaterialTheme.typography.bodySmall)
+                                val valid=when(scopeType){
+                                    1->links.any { it.documentId==doc }
+                                    2->chapter in chapters
+                                    3->links.any { it.documentId==doc } && !pageFilter(pages).isNullOrEmpty()
+                                    else->true
+                                }
+                                Button(modifier=Modifier.fillMaxWidth().testTag("start_study"),
+                                    enabled=valid && (learning || ((count.toIntOrNull() ?: 0) in 1..100 && (minutes.toIntOrNull() ?: -1) in 0..360)),
+                                    onClick={if(cloud && (intelligence==IntelligenceMode.ONLINE || !learning || strategy!=0 || output!=null)) confirm=true else launchStudy(false)}) {
+                                    Text(stringResource(if(learning) R.string.ac_start else R.string.ai_generate))
+                                }
+                                if(cloud && learning && intelligence==IntelligenceMode.HYBRID) TextButton({confirm=true}){Text(stringResource(R.string.ai_enhance))}
                             }
-                            if (job != null) {
-                                CircularProgressIndicator()
-                                Action(R.string.ac_cancel) { job?.cancel() }
-                            } else Button(modifier = Modifier.testTag("start_study"),
-                                enabled = (doc.isBlank() || pageFilter(pages) != null) && (learning ||
-                                    ((count.toIntOrNull() ?: 0) in 1..100 && (minutes.toIntOrNull() ?: -1) in 0..360)),
-                                onClick = {
-                                    notice = 0
-                                    job = scope.launch {
-                                        try {
-                                            val scopePages = if (doc.isBlank()) emptySet() else pageFilter(pages).orEmpty()
-                                            val byChapter = links.filter { it.chapter == chapter }.map { it.documentId }.toSet()
-                                            val rows = withContext(Dispatchers.Default) {
-                                                dao.facts(id,doc).filter {
-                                                    (chapter.isBlank() || it.documentId in byChapter) &&
-                                                        (scopePages.isEmpty() || it.locator.toIntOrNull() in scopePages)
-                                                }
-                                            }
-                                            if (learning) {
-                                                val weak = progress.filter { it.mastery < .6 }.map { it.concept }.toSet()
-                                                val due = progress.filter { it.due <= System.currentTimeMillis() }.map { it.concept }.toSet()
-                                                val result = withContext(Dispatchers.Default) {
-                                                    Learning.compose(rows,Length.entries[length],topic,weak,due,Strategy.entries.getOrNull(strategy-1))
-                                                }
-                                                if (result.passages.isEmpty()) notice = R.string.ac_no_evidence
-                                                else {
-                                                    lesson = result
-                                                    vm.database.withTransaction {
-                                                        val activity = Record(subjectId=id,kind="LESSON",body=result.strategy.name)
-                                                        dao.save(activity)
-                                                        dao.link(result.passages.map { Dependency(activity.id,it.key) })
-                                                    }
-                                                }
-                                            } else {
-                                                val spec = ExamSpec(count.toInt(),Family.entries.filter { families.isEmpty() || it.ordinal in families }.toSet(),
-                                                    Level.entries.getOrNull(level-1),ExamMode.entries[mode],System.currentTimeMillis())
-                                                val result = withContext(Dispatchers.Default) {
-                                                    Assessment(booleans).compose(rows.filter { topic.isBlank() ||
-                                                        normalize(it.excerpt).contains(normalize(topic)) },history,spec)
-                                                }
-                                                if (result.selected.size < spec.count) notice = R.string.ac_insufficient
-                                                if (result.selected.isNotEmpty()) examId = store.create(id,result.selected,spec.mode,minutes.toInt())
-                                            }
-                                        } catch (e: CancellationException) { throw e }
-                                        catch (_: Exception) { notice = R.string.ac_error }
-                                        finally { job = null }
-                                    }
-                                }) { Text(stringResource(R.string.ac_start)) }
-                            Action(R.string.ac_progress) { tool = 3 }
                         }
                         Spacer(Modifier.height(16.dp))
                     }
@@ -247,14 +316,22 @@ fun StudyWorkspace(vm: SmartBubbleViewModel, subject: Subject, initial: Int, clo
 @Composable
 private fun LessonPanel(lesson: Lesson, names: Map<String,String>, vm: SmartBubbleViewModel) {
     Text(labels(R.string.ac_strategies)[lesson.strategy.ordinal],style=MaterialTheme.typography.titleLarge)
-    Text(lesson.concepts.joinToString(" · "))
+    if(lesson.explanation.isNotEmpty()) { Text(stringResource(R.string.ac_remote));Text(lesson.explanation) }
+    if(lesson.concepts.isNotEmpty()) {
+        Text(stringResource(R.string.study_objective),style=MaterialTheme.typography.labelLarge)
+        Text(lesson.concepts.joinToString(" · "))
+    }
     if (lesson.map.isNotEmpty()) {
         Text(stringResource(R.string.ac_map),style=MaterialTheme.typography.titleMedium)
         lesson.map.forEach { path -> Text(path.path.joinToString(" → ") { it.concept }+" → "+path.end) }
     }
     var send by remember { mutableStateOf<Fact?>(null) }
     val mode by vm.intelligenceMode.collectAsState()
-    lesson.passages.forEach { f ->
+    lesson.passages.forEachIndexed { i,f ->
+        if(i==0 || lesson.passages[i-1].documentId!=f.documentId || lesson.passages[i-1].locator!=f.locator) {
+            Text(listOf(names[f.documentId].orEmpty(),f.locator).filter(String::isNotBlank).joinToString(" · "),
+                style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.primary)
+        }
         var open by remember(f.key) { mutableStateOf(true) }
         OutlinedCard(onClick = { open = !open },modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
@@ -298,6 +375,15 @@ private fun ExamPanel(exam: Exam, id: String, store: ExamStore, scope: Coroutine
         Text(stringResource(R.string.ac_submitted)+" · "+(score*100/exam.questions.size).toInt()+"%",
             style=MaterialTheme.typography.titleLarge)
     }
+    if(exam.submitted) {
+        val mistakes=exam.questions.indices.filter { exam.score(it)<1.0 }
+        if(mistakes.isNotEmpty()) {
+            Text(mistakes.map { exam.questions[it].concepts.first() }.distinct().take(8).joinToString(" · "))
+            TextButton({ update { it.copy(position=mistakes.firstOrNull { n->n>pos } ?: mistakes.first()) } }) {
+                Text(labels(R.string.ac_actions)[3])
+            }
+        }
+    }
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Text(labels(R.string.ac_prompts)[q.family.ordinal],style=MaterialTheme.typography.titleMedium)
@@ -308,7 +394,7 @@ private fun ExamPanel(exam: Exam, id: String, store: ExamStore, scope: Coroutine
                     val answer = value
                     update { e -> e.answer(answer,System.currentTimeMillis()) }
                 } else q.options.forEach { option ->
-                    FilterChip(value == option,{ value = option; update { it.answer(option,System.currentTimeMillis()) } },{ Text(option) })
+                    FilterChip(value == option,{ value = option; update { it.answer(option,System.currentTimeMillis()) } },{ Text(option) },modifier=Modifier.fillMaxWidth())
                 }
                 if (exam.mode != ExamMode.EXAMINATION) Action(R.string.ac_check) { update { it.reveal() } }
             } else {

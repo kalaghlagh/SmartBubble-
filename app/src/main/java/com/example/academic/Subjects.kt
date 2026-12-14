@@ -1,6 +1,8 @@
 package com.example.academic
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -103,6 +105,7 @@ fun Subjects(vm: SmartBubbleViewModel) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SubjectPage(vm: SmartBubbleViewModel, subject: Subject, back: () -> Unit) {
     val dao = vm.database.academicDao()
@@ -123,6 +126,21 @@ private fun SubjectPage(vm: SmartBubbleViewModel, subject: Subject, back: () -> 
     vm.importResults.collectAsState().value?.let { ImportResultsDialog(it, vm::dismissImportResults) }
     val byId = remember(links) { links.associateBy { it.documentId } }
     val indexing by vm.indexing.collectAsState()
+    val stages by vm.indexStages.collectAsState()
+    var sheet by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf(false) }
+    var details by remember { mutableStateOf<Membership?>(null) }
+    val attempts by remember(id){dao.exposures(id)}.collectAsState(emptyList())
+    if(sheet) ModalBottomSheet({sheet=false}) {
+        ListItem(headlineContent={ Text(stringResource(R.string.ac_import)) },modifier=Modifier.clickable {sheet=false;picker.launch(arrayOf("*/*"))})
+        ListItem(headlineContent={ Text(stringResource(R.string.ac_add)) },modifier=Modifier.clickable {sheet=false;add=true;query=""})
+    }
+    details?.let { link->
+        val facts by produceState<List<Fact>>(emptyList(),link) { value=dao.facts(id,link.documentId) }
+        AlertDialog(onDismissRequest={details=null},title={Text(stringResource(R.string.ai_details))},
+            text={Text(stringResource(R.string.ac_count,facts.size)+" · "+facts.filter { it.supported && it.concept.isNotBlank() }.map { it.concept }.distinct().size+" "+stringResource(R.string.ac_topic)+"\n"+facts.groupingBy{it.relation}.eachCount().toList().joinToString(" · "))},
+            confirmButton={TextButton({details=null}){Text(stringResource(R.string.action_ok))}})
+    }
     val found by produceState<List<Fact>>(emptyList(), query, count, links) {
         value = emptyList()
         kotlinx.coroutines.delay(250)
@@ -135,16 +153,28 @@ private fun SubjectPage(vm: SmartBubbleViewModel, subject: Subject, back: () -> 
     }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            TextButton(onClick = back) { Text(stringResource(R.string.ac_back)) }
-            Text(subject.name, style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.ac_count, count))
-            StudyActions(vm,subject)
-            SubjectTools(vm,subject)
-            Actions {
-                Action(if (add) R.string.ac_cancel else R.string.ac_add) { add = !add; query = "" }
-                Action(R.string.ac_import) { picker.launch(arrayOf("*/*")) }
+            Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                TextButton(onClick=back){Text(stringResource(R.string.ac_back))}
+                Text(subject.name,Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+                SubjectTools(vm,subject)
             }
-            Field(query, R.string.ac_search) { query = it }
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(listOf(subject.year,subject.semester).filter { it.isNotBlank() }.joinToString(" · "))
+                    Text("${links.size} "+stringResource(R.string.ai_materials)+" · "+stringResource(R.string.ac_count,count))
+                    val graded=attempts.mapNotNull { it.grade }
+                    if(graded.isNotEmpty()) Text(stringResource(R.string.study_history)+" · "+(graded.average()*100).toInt()+"%")
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            StudyActions(vm,subject)
+            TextButton({vm.academicSubject.value=id;vm.setNavTab(com.example.ui.AppNavTab.CHAT)}) {Text(stringResource(R.string.ac_agent)+" →")}
+            Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                Text(stringResource(R.string.ai_materials),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+                IconButton({search=!search;query=""}){Icon(Icons.Default.Search,stringResource(R.string.ac_search))}
+                FilledTonalButton({if(add) {add=false;query=""} else sheet=true}){Text(stringResource(if(add) R.string.ac_cancel else R.string.ai_add))}
+            }
+            if(search || add) Field(query,R.string.ac_search){query=it}
         }
         items(proposals,key = { it.key }) { f ->
             OutlinedCard(Modifier.fillMaxWidth()) {
@@ -180,15 +210,27 @@ private fun SubjectPage(vm: SmartBubbleViewModel, subject: Subject, back: () -> 
                         scope.launch { dao.attach(Membership(id, doc.id)); add = false }
                     } else {
                         Text(types[SourceKind.valueOf(link.kind).ordinal] + " · " + link.chapter)
-                        Actions {
-                            if (indexing == link.documentId) {
-                                CircularProgressIndicator()
-                                Action(R.string.ac_cancel, vm::cancelIndex)
-                            } else if (indexing == null) Action(if (link.version.isEmpty()) R.string.ac_index else R.string.ac_reindex) {
-                                vm.indexSource(link)
+                        val key=id+"/"+link.documentId
+                        val phase=stages[key] ?: if(link.version.isBlank()) 0 else vm.academicPrefs.getInt("index:$key",4)
+                        var menu by remember {mutableStateOf(false)}
+                        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                            Icon(Icons.Default.Description,null,tint=MaterialTheme.colorScheme.primary)
+                            Text(labels(R.string.ai_index)[phase],Modifier.weight(1f).padding(8.dp))
+                            if(indexing==key) {
+                                CircularProgressIndicator(Modifier.size(24.dp))
+                                TextButton(vm::cancelIndex){Text(stringResource(R.string.ac_cancel))}
+                            } else {
+                                if(phase==0 && indexing==null) TextButton({vm.indexSource(link)}){Text(stringResource(R.string.ac_index))}
+                                Box {
+                                    IconButton({menu=true}){Icon(Icons.Default.MoreVert,stringResource(R.string.ai_details))}
+                                    DropdownMenu(menu,{menu=false}){
+                                        DropdownMenuItem({Text(stringResource(R.string.ai_details))},{menu=false;details=link})
+                                        DropdownMenuItem({Text(stringResource(R.string.ac_edit))},{menu=false;editing=link})
+                                        DropdownMenuItem({Text(stringResource(R.string.ac_reindex))},{menu=false;vm.indexSource(link)},enabled=indexing==null)
+                                        DropdownMenuItem({Text(stringResource(R.string.ac_remove))},{menu=false;remove=link})
+                                    }
+                                }
                             }
-                            Action(R.string.ac_edit) { editing = link }
-                            Action(R.string.ac_remove) { remove = link }
                         }
                     }
                 }

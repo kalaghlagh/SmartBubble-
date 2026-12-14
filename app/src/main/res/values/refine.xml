@@ -1,0 +1,25 @@
+<resources>
+    <string name="ai_scope">Study scope</string>
+    <string name="ai_scopes">Entire subject · Document · Chapter · Specific pages</string>
+    <string name="ai_levels">Adaptive · Beginner · Intermediate · Application · Advanced</string>
+    <string name="ai_mix">Smart Mix</string>
+    <string name="ai_advanced">Advanced options</string>
+    <string name="ai_generate">Generate assessment</string>
+    <string name="ai_enhance">Enhance with AI</string>
+    <string name="ai_permission">Allow your configured providers to receive the topic and up to 24 selected excerpts per batch for this activity? Hybrid uses local questions first.</string>
+    <string name="ai_partial">%1$d of %2$d distinct questions are ready. Start now or adjust the scope or format.</string>
+    <string name="ai_sparse">No new questions meet these constraints. Select more pages or change the format.</string>
+    <string name="ai_working">Checking evidence and preparing your activity…</string>
+    <string name="ai_details">Details</string>
+    <string name="ai_cards">Flashcards</string>
+    <string name="ai_provider">Check the model and API key in AI Providers.</string>
+    <string name="ai_network">Check your connection and retry.</string>
+    <string name="ai_rate">Provider limit reached. Retry later.</string>
+    <string name="ai_invalid">No verifiable provider response. Check sources or retry.</string>
+    <string name="ai_welcome">What would you like to study?</string>
+    <string name="ai_titles">Learn · Summarize · Practice · Research</string>
+    <string name="ai_tips">Understand a concept · Get the key ideas · Test your knowledge · Find scientific papers</string>
+    <string name="ai_materials">Learning materials</string>
+    <string name="ai_add">Add material</string>
+    <string name="ai_index">Waiting · Extracting · Analyzing · Indexing · Indexed · Partial · Failed · Cancelled</string>
+</resources>

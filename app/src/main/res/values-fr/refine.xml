@@ -1,0 +1,25 @@
+<resources>
+    <string name="ai_scope">Périmètre</string>
+    <string name="ai_scopes">Toute la matière · Document · Chapitre · Pages précises</string>
+    <string name="ai_levels">Adaptatif · Débutant · Intermédiaire · Application · Avancé</string>
+    <string name="ai_mix">Sélection intelligente</string>
+    <string name="ai_advanced">Options avancées</string>
+    <string name="ai_generate">Générer une évaluation</string>
+    <string name="ai_enhance">Approfondir avec IA</string>
+    <string name="ai_permission">Autoriser vos fournisseurs à recevoir le sujet et jusqu’à 24 extraits sélectionnés par lot pour cette activité ? Le mode hybride privilégie les questions locales.</string>
+    <string name="ai_partial">%1$d questions distinctes sur %2$d sont prêtes. Commencez ou modifiez les sources ou le format.</string>
+    <string name="ai_sparse">Aucune nouvelle question ne satisfait ces critères. Ajoutez des pages ou changez de format.</string>
+    <string name="ai_working">Vérification des sources et préparation…</string>
+    <string name="ai_details">Détails</string>
+    <string name="ai_cards">Fiches</string>
+    <string name="ai_provider">Vérifiez le modèle et la clé dans Fournisseurs IA.</string>
+    <string name="ai_network">Vérifiez la connexion puis réessayez.</string>
+    <string name="ai_rate">Limite atteinte. Réessayez plus tard.</string>
+    <string name="ai_invalid">Réponse non vérifiable. Vérifiez les sources ou réessayez.</string>
+    <string name="ai_welcome">Que souhaitez-vous étudier ?</string>
+    <string name="ai_titles">Apprendre · Résumer · Pratiquer · Rechercher</string>
+    <string name="ai_tips">Comprendre une notion · Retenir les idées clés · Tester vos connaissances · Trouver des articles</string>
+    <string name="ai_materials">Supports de cours</string>
+    <string name="ai_add">Ajouter un support</string>
+    <string name="ai_index">En attente · Extraction · Analyse · Indexation · Indexé · Partiel · Échec · Annulé</string>
+</resources>

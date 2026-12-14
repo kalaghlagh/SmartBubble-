@@ -613,6 +613,22 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    fun studyPlanner(expected: IntelligenceMode):StudyPlanner {
+        lateinit var planner:StudyPlanner
+        planner=StudyPlanner { instruction, input ->
+            require(expected!=IntelligenceMode.OFFLINE && mode.value==expected)
+            if(!hasAcademicNetwork()) throw com.example.ai.providers.AiException(com.example.ai.providers.AiErrorKind.NETWORK_UNAVAILABLE)
+            val session=agent.newRoutingSession(false).first
+            try {
+                com.example.agent.routing.RoutedAiClient(session).complete(com.example.ai.providers.AiRequest(
+                    system=instruction, messages=listOf(com.example.ai.providers.AiMessage(com.example.ai.providers.AiRole.USER,input)),
+                    maxOutputTokens=3500)).text
+            } finally { planner.attempts+=session.attempts.size }
+        }
+        return planner
+    }
+
+    val indexStages = MutableStateFlow<Map<String,Int>>(emptyMap())
     val indexing = MutableStateFlow<String?>(null)
     private var indexingJob: Job? = null
     fun cancelIndex() { indexingJob?.cancel() }
@@ -620,7 +636,13 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
     fun indexSource(item: Membership) {
         if (indexingJob?.isActive == true) return
         indexingJob = viewModelScope.launch {
-            indexing.value = item.documentId
+            val key=item.subjectId+"/"+item.documentId
+            fun phase(n:Int) {
+                indexStages.update { it+(key to n) }
+                academicPrefs.edit().putInt("index:$key",if(n in 1..3) 7 else n).apply()
+            }
+            indexing.value = key
+            phase(1)
             try {
                 withContext(Dispatchers.IO) {
                     val ref = agent.files.resolve("library:" + item.documentId)
@@ -630,23 +652,29 @@ class SmartBubbleViewModel(application: Application) : AndroidViewModel(applicat
                             listOf(com.example.extraction.ExtractionSource(Uri.fromFile(ref.file), true)),
                             OcrLanguage.fromCode(ocrLanguage.value), appLanguage.value
                         ) { _, _ -> }.pages.mapIndexed { i, page ->
-                            Page((i+1).toString(), com.example.extraction.ExtractionText.page(page),
+                            Page(((page.sourcePage ?: i)+1).toString(), com.example.extraction.ExtractionText.page(page),
                                 page.confidence?.toDouble() ?: 1.0)
                         }
                     } else listOf(Page("", agent.files.read(ref).text))
-                    val version = digest(*pages.map { it.text }.toTypedArray())
+                    phase(2)
+                    val version = "21-"+digest(*pages.map { it.text }.toTypedArray())
                     if (version != item.version) {
                         val facts = Knowledge.extract(item, version, pages, appLanguage.value)
                         require(facts.isNotEmpty())
+                        phase(3)
                         database.academicDao().replace(item, version, facts)
-                    }
+                        phase(if(facts.size>=1500 || pages.sumOf { it.text.length }>=300000 || pages.any { it.text.isBlank() }) 5 else 4)
+                    } else phase(if(pages.sumOf { it.text.length }>=300000 || pages.any { it.text.isBlank() } ||
+                        database.academicDao().facts(item.subjectId,item.documentId).size>=1500) 5 else 4)
                 }
             } catch (e: CancellationException) {
+                phase(7)
                 throw e
             } catch (_: Exception) {
+                phase(6)
                 _snackBarMessage.value = str(R.string.ac_error)
             } finally {
-                indexing.value = null
+                indexing.value=null
             }
         }
     }

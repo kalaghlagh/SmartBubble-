@@ -16,7 +16,7 @@ import com.example.ui.SmartBubbleViewModel
 fun AcademicOptions(vm: SmartBubbleViewModel, close: () -> Unit) {
     val mode by vm.intelligenceMode.collectAsState()
     val prefs = vm.academicPrefs
-    var count by remember { mutableStateOf(prefs.getString("count","10") ?: "10") }
+    var count by remember { mutableStateOf(prefs.getString("count","20") ?: "20") }
     var length by remember { mutableIntStateOf(prefs.getInt("length",1)) }
     var enrich by remember { mutableStateOf(prefs.getBoolean("enrich",false)) }
     AlertDialog(

@@ -100,9 +100,10 @@ fun ChatScreen(
     val active = subjects.filterNot { it.archived }
     val subjectId by viewModel.academicSubject.collectAsState()
     val subject = active.find { it.id == subjectId }
+    var request by remember { mutableStateOf<StudyRequest?>(null) }
     var study by remember(currentSessionId) { mutableIntStateOf(-1) }
     if (study >= 0) {
-        if (subject != null) StudyWorkspace(viewModel,subject,study) { study = -1 }
+        if (subject != null) StudyWorkspace(viewModel,subject,study,request) { study = -1; request=null }
         else AlertDialog(onDismissRequest = { study = -1 },title = { Text(stringResource(R.string.ac_choose)) },
             text = {
                 if (active.isEmpty()) Text(stringResource(R.string.ac_no_context))
@@ -358,7 +359,7 @@ fun ChatScreen(
 
                         Spacer(modifier = Modifier.width(10.dp))
 
-                        Column {
+                        Column(Modifier.clickable { options=true }) {
                             Text(
                                 text = stringResource(R.string.ac_agent),
                                 style = MaterialTheme.typography.titleMedium,
@@ -391,7 +392,7 @@ fun ChatScreen(
                     viewModel.academicSubject.value = active.getOrNull(it-1)?.id.orEmpty()
                 }
                 if (subject != null) {
-                    Action(R.string.ac_learn) { study = 0 }
+                    IconButton({study=0}) { Icon(Icons.Default.MenuBook,stringResource(R.string.ac_learn)) }
                     SubjectTools(viewModel,subject)
                 }
             }
@@ -408,16 +409,12 @@ fun ChatScreen(
                 if (messages.isEmpty()) item {
                     val papers = stringResource(R.string.ac_papers)
                     val prompts = labels(R.string.ac_actions)
-                    Actions {
-                        role.actions.forEach { i ->
-                            val prompt = prompts[i]
-                            OutlinedButton(onClick = {
-                                if (i == 5 || (i in 0..1 && agentState.selected.isNotEmpty())) {
-                                    val draft = if (i == 5) "$papers: " else "$prompt "
-                                    inputField = TextFieldValue(draft,TextRange(draft.length))
-                                } else study = i
-                            }) { Text(prompt) }
-                        }
+                    StudyCards(true) { i->
+                        request=null
+                        if(i==3 || (i<2 && agentState.selected.isNotEmpty())) {
+                            val draft=if(i==3) "$papers: " else prompts[i]+" "
+                            inputField=TextFieldValue(draft,TextRange(draft.length))
+                        } else study=i
                     }
                 }
                 items(messages, key = { it.id }) { msg ->
@@ -546,8 +543,9 @@ fun ChatScreen(
                         // Send Button
                         IconButton(
                             onClick = {
-                                val activity = AcademicAgent.studyIntent(inputMessage)
-                                if (activity != null && agentState.selected.isEmpty()) study = activity
+                                val intent=StudyRequest.parse(inputMessage)
+                                val activity=intent?.tool
+                                if (activity != null && agentState.selected.isEmpty() && (activity>=2 || subject!=null && (intent.compare || intent.chapter.isNotBlank() || intent.topic.isNotBlank() || activity==1))) { request=intent;study=activity }
                                 else if (mode == IntelligenceMode.OFFLINE || !AcademicAgent.accepts(inputMessage)) send(false)
                                 else askConsent = true
                             },

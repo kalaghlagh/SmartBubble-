@@ -112,17 +112,17 @@ data class Handout(val title: String, val body: String, val answers: String, val
 object Teaching {
     val codec = Moshi.Builder().build().adapter(Handout::class.java)
     suspend fun draft(facts: List<Fact>, history: List<Exposure>, objective: String, prompts: List<String>,
-                      boolean: List<String>, count: Int, seed: Long): Handout {
+                      boolean: List<String>, count: Int, seed: Long, prepared:List<Question>?=null): Handout {
         val lesson = Learning.compose(facts,Length.STANDARD)
         require(lesson.passages.isNotEmpty())
-        val exam = Assessment(boolean).compose(facts,history,ExamSpec(count,seed=seed,mode=ExamMode.COVERAGE))
+        val questions = prepared ?: Assessment(boolean).compose(facts,history,ExamSpec(count,seed=seed,mode=ExamMode.COVERAGE)).selected
         val notes = lesson.passages.joinToString("\n") { it.excerpt }
-        val body = exam.selected.mapIndexed { i,q ->
+        val body = questions.mapIndexed { i,q ->
                 "${i+1}. "+prompts[q.family.ordinal]+"\n"+q.context+"\n"+q.options.joinToString(" · ")
             }.joinToString("\n\n")
-        val answers = exam.selected.mapIndexed { i,q -> "${i+1}. "+q.answer+"\n"+q.steps+"\n"+q.evidence.joinToString(" · ") }.joinToString("\n")
-        val keys = (lesson.passages.map { it.key }+exam.selected.flatMap { it.keys }).distinct()
-        return Handout(objective,body,answers,exam.selected.mapIndexed { i,q ->
+        val answers = questions.mapIndexed { i,q -> "${i+1}. "+q.answer+"\n"+q.steps+"\n"+q.evidence.joinToString(" · ") }.joinToString("\n")
+        val keys = (lesson.passages.map { it.key }+questions.flatMap { it.keys }).distinct()
+        return Handout(objective,body,answers,questions.mapIndexed { i,q ->
             "${i+1}. "+q.concepts.joinToString(" + ")+" — 0 / 1"
         }.joinToString("\n"),keys,notes)
     }
